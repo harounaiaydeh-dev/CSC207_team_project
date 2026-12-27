@@ -9,16 +9,22 @@ import interface_adapter.dashboard.DashboardPresenter;
 import interface_adapter.dashboard.DashboardViewModel;
 import interface_adapter.dashboard.DeleteTransactionController;
 import interface_adapter.dashboard.LoadDashboardController;
+import interface_adapter.dashboard.ValueHistoryController;
+import interface_adapter.dashboard.ValueHistoryPresenter;
+import interface_adapter.dashboard.ValueHistoryViewModel;
 import java.awt.Dimension;
 import java.nio.file.Path;
+import java.util.List;
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
-import javax.swing.UIManager;
 import use_case.PortfolioRepository;
 import use_case.dashboard.AddTransactionInteractor;
 import use_case.dashboard.DashboardStockDataAccessInterface;
 import use_case.dashboard.DeleteTransactionInteractor;
 import use_case.dashboard.LoadDashboardInteractor;
+import use_case.dashboard.ValueHistoryDataAccessInterface;
+import use_case.dashboard.ValueHistoryInteractor;
+import view.common.AppTheme;
 import view.dashboard.DashboardView;
 
 /**
@@ -37,14 +43,17 @@ public final class DashboardApp {
 
   /** Starts this feature on its own with demo data. */
   public static void main(String[] args) {
-    // Plain (not bold) text in Java's default look; the combined app's Main should do this too.
-    UIManager.put("swing.boldMetal", Boolean.FALSE);
+    AppTheme.install();
     SwingUtilities.invokeLater(
         () -> {
+          DemoStockDataAccess demoData = new DemoStockDataAccess();
           LoggedInViewModel session = new LoggedInViewModel();
           final DashboardView view =
               createView(
-                  new FilePortfolioRepository(PORTFOLIOS_FILE), new DemoStockDataAccess(), session);
+                  new FilePortfolioRepository(PORTFOLIOS_FILE),
+                  demoData,
+                  demoData::getPriceHistory,
+                  session);
 
           LoggedInState demoUser = new LoggedInState();
           demoUser.setUserId(DEMO_USER);
@@ -56,11 +65,22 @@ public final class DashboardApp {
           window.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
           window.setContentPane(view);
           window.pack();
-          window.setMinimumSize(new Dimension(820, 640));
-          window.setSize(new Dimension(960, 760));
+          window.setMinimumSize(new Dimension(880, 640));
+          window.setSize(new Dimension(1120, 820));
           window.setLocationRelativeTo(null);
           window.setVisible(true);
         });
+  }
+
+  /**
+   * Builds the dashboard screen without a source of past prices. Its value chart then uses the
+   * prices the user traded at.
+   */
+  public static DashboardView createView(
+      PortfolioRepository portfolios,
+      DashboardStockDataAccessInterface stockData,
+      LoggedInViewModel session) {
+    return createView(portfolios, stockData, (ticker, start, end) -> List.of(), session);
   }
 
   /**
@@ -68,12 +88,14 @@ public final class DashboardApp {
    *
    * @param portfolios the shared portfolio repository
    * @param stockData where security details and current prices come from
+   * @param priceHistory where past prices come from, for the value chart
    * @param session the shared logged-in state; the dashboard loads when a user logs in
    * @return the ready-to-show dashboard screen
    */
   public static DashboardView createView(
       PortfolioRepository portfolios,
       DashboardStockDataAccessInterface stockData,
+      ValueHistoryDataAccessInterface priceHistory,
       LoggedInViewModel session) {
     DashboardViewModel viewModel = new DashboardViewModel();
     DashboardPresenter presenter = new DashboardPresenter(viewModel);
@@ -85,6 +107,18 @@ public final class DashboardApp {
     DeleteTransactionController deleteController =
         new DeleteTransactionController(
             new DeleteTransactionInteractor(portfolios, stockData, presenter));
-    return new DashboardView(addController, loadController, deleteController, viewModel, session);
+    ValueHistoryViewModel historyViewModel = new ValueHistoryViewModel();
+    ValueHistoryController historyController =
+        new ValueHistoryController(
+            new ValueHistoryInteractor(
+                portfolios, priceHistory, new ValueHistoryPresenter(historyViewModel)));
+    return new DashboardView(
+        addController,
+        loadController,
+        deleteController,
+        historyController,
+        viewModel,
+        historyViewModel,
+        session);
   }
 }

@@ -9,19 +9,12 @@ import interface_adapter.rebalance.RebalanceViewModel;
 import interface_adapter.rebalance.TradeTableRow;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
-import java.awt.Color;
 import java.awt.Component;
-import java.awt.Dimension;
 import java.awt.FlowLayout;
-import java.awt.Font;
-import java.awt.Graphics;
-import java.awt.Graphics2D;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.GridLayout;
 import java.awt.Insets;
-import java.awt.Rectangle;
-import java.awt.RenderingHints;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -31,28 +24,27 @@ import java.util.Map;
 import java.util.Set;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
-import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
-import javax.swing.ListSelectionModel;
-import javax.swing.Scrollable;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
-import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
-import javax.swing.table.JTableHeader;
 import view.common.AppStyle;
 import view.common.CardPanel;
+import view.common.PageHeader;
+import view.common.PagePanel;
+import view.common.RoundedLabel;
 import view.common.SessionTask;
 import view.common.StyledButton;
+import view.common.SwatchIcon;
+import view.common.TableStyle;
 
 /**
  * The Rebalancing Planner screen (UC5).
@@ -81,8 +73,6 @@ public class RebalanceView extends JPanel {
   private static final String[] HOLDING_TRADE_COLUMNS = {
     "Action", "Ticker", "Asset class", "Shares", "Amount"
   };
-  private static final int ROW_HEIGHT = 30;
-
   private static final String RESULTS_CARD = "results";
   private static final String EMPTY_CARD = "empty";
   private static final String TRADES_CARD = "trades";
@@ -102,15 +92,15 @@ public class RebalanceView extends JPanel {
   private final JLabel totalLabel = new JLabel(" ");
   private final JButton planButton = new StyledButton("Plan rebalance", true);
   private final JButton resetButton = new StyledButton("Reset", false);
-  private final JLabel messageLabel = new JLabel(" ");
+  private final JLabel messageLabel = RoundedLabel.banner();
 
   private final JLabel totalValueLabel = new JLabel("-");
   private final JLabel thresholdLabel = new JLabel("-");
   private final JLabel classesToAdjustLabel = new JLabel("-");
   private final JLabel classesToAdjustNote = new JLabel(" ");
-  private final JLabel verdictBadge = new JLabel(" ");
+  private final JLabel verdictBadge = RoundedLabel.badge();
   private final JTextArea verdictText = new JTextArea();
-  private final JLabel warningLabel = new JLabel(" ");
+  private final JLabel warningLabel = RoundedLabel.banner();
 
   private final DefaultTableModel driftModel = readOnlyModel(DRIFT_COLUMNS);
   private final JTable driftTable = new JTable(driftModel);
@@ -152,7 +142,7 @@ public class RebalanceView extends JPanel {
       targetFields[i] = new JTextField(5);
     }
     setBackground(AppStyle.PAGE);
-    setBorder(BorderFactory.createEmptyBorder(20, 24, 24, 24));
+    setBorder(BorderFactory.createEmptyBorder(20, 24, 24, 24 - PagePanel.GUTTER));
     nameComponents();
 
     JPanel top = new JPanel(new GridBagLayout());
@@ -161,8 +151,13 @@ public class RebalanceView extends JPanel {
     c.gridx = 0;
     c.weightx = 1;
     c.fill = GridBagConstraints.HORIZONTAL;
-    c.insets = new Insets(0, 0, 16, 0);
-    top.add(buildHeader(), c);
+    c.insets = new Insets(0, 0, 16, PagePanel.GUTTER);
+    top.add(
+        new PageHeader(
+            "Rebalance",
+            "Plan the trades that bring your portfolio back to your target mix",
+            userLabel),
+        c);
     top.add(buildForm(), c);
     add(top, BorderLayout.NORTH);
 
@@ -170,9 +165,13 @@ public class RebalanceView extends JPanel {
     emptyLabel.setForeground(AppStyle.MUTED);
     CardPanel emptyCard = new CardPanel(new BorderLayout());
     emptyCard.add(emptyLabel, BorderLayout.CENTER);
+    JPanel emptyPage = new JPanel(new BorderLayout());
+    emptyPage.setOpaque(false);
+    emptyPage.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, PagePanel.GUTTER));
+    emptyPage.add(emptyCard, BorderLayout.CENTER);
     resultArea.setOpaque(false);
-    resultArea.add(scrollable(buildResults()), RESULTS_CARD);
-    resultArea.add(emptyCard, EMPTY_CARD);
+    resultArea.add(buildResults().inScrollPane(), RESULTS_CARD);
+    resultArea.add(emptyPage, EMPTY_CARD);
     add(resultArea, BorderLayout.CENTER);
 
     planButton.addActionListener(e -> plan());
@@ -426,46 +425,23 @@ public class RebalanceView extends JPanel {
 
   // ---- building the layout ----
 
-  private JPanel buildHeader() {
-    JLabel title = new JLabel("Rebalance");
-    title.setFont(AppStyle.TITLE);
-    title.setForeground(AppStyle.TEXT);
-    JLabel subtitle =
-        new JLabel("Plan the trades that bring your portfolio back to your target mix");
-    subtitle.setFont(AppStyle.BASE);
-    subtitle.setForeground(AppStyle.MUTED);
-    userLabel.setFont(AppStyle.BASE);
-    userLabel.setForeground(AppStyle.MUTED);
-
-    JPanel header = new JPanel(new BorderLayout());
-    header.setOpaque(false);
-    JPanel titles = new JPanel(new GridLayout(2, 1, 0, 2));
-    titles.setOpaque(false);
-    titles.add(title);
-    titles.add(subtitle);
-    header.add(titles, BorderLayout.WEST);
-    JPanel right = new JPanel(new FlowLayout(FlowLayout.TRAILING, 0, 0));
-    right.setOpaque(false);
-    right.add(userLabel);
-    header.add(right, BorderLayout.EAST);
-    return header;
-  }
-
   private JPanel buildForm() {
     final CardPanel card = new CardPanel(new BorderLayout(0, 12));
     JPanel titleRow = new JPanel(new BorderLayout());
     titleRow.setOpaque(false);
-    JPanel leftHeader = new JPanel(new FlowLayout(FlowLayout.LEADING, 8, 0));
-    leftHeader.setOpaque(false);
     JLabel title = new JLabel("Target allocation");
     title.setFont(AppStyle.CARD_TITLE);
     title.setForeground(AppStyle.TEXT);
-    leftHeader.add(title);
-    leftHeader.add(Box.createHorizontalStrut(4));
-    leftHeader.add(presetChip("Balanced", 60, 30, 0, 10));
-    leftHeader.add(presetChip("60/40", 60, 40, 0, 0));
-    leftHeader.add(presetChip("Growth", 80, 15, 0, 5));
-    leftHeader.add(presetChip("Conservative", 30, 50, 0, 20));
+    title.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 8));
+    JPanel leftHeader =
+        AppStyle.row(
+            8,
+            List.of(
+                title,
+                presetChip("Balanced", 60, 30, 0, 10),
+                presetChip("60/40", 60, 40, 0, 0),
+                presetChip("Growth", 80, 15, 0, 5),
+                presetChip("Conservative", 30, 50, 0, 20)));
     titleRow.add(leftHeader, BorderLayout.WEST);
     totalLabel.setFont(AppStyle.SMALL_BOLD);
     titleRow.add(totalLabel, BorderLayout.EAST);
@@ -497,30 +473,31 @@ public class RebalanceView extends JPanel {
     fields.add(buttons, c);
     card.add(fields, BorderLayout.CENTER);
 
-    messageLabel.setFont(AppStyle.BASE);
-    messageLabel.setOpaque(true);
-    messageLabel.setBorder(BorderFactory.createEmptyBorder(8, 12, 8, 12));
     messageLabel.setVisible(false);
     card.add(messageLabel, BorderLayout.SOUTH);
     return card;
   }
 
-  private JPanel buildResults() {
+  private PagePanel buildResults() {
     // Three summary cards in a row.
     JPanel stats = new JPanel(new GridLayout(1, 3, 16, 0));
     stats.setOpaque(false);
-    stats.add(statCard("PORTFOLIO VALUE", totalValueLabel, new JLabel("At current prices")));
     stats.add(
-        statCard("DRIFT THRESHOLD", thresholdLabel, new JLabel("Allowed distance from target")));
-    stats.add(statCard("CLASSES TO ADJUST", classesToAdjustLabel, classesToAdjustNote));
+        AppStyle.statCard(
+            AppStyle.caption("Portfolio value"), totalValueLabel, new JLabel("At current prices")));
+    stats.add(
+        AppStyle.statCard(
+            AppStyle.caption("Drift threshold"),
+            thresholdLabel,
+            new JLabel("Allowed distance from target")));
+    stats.add(
+        AppStyle.statCard(
+            AppStyle.caption("Classes to adjust"), classesToAdjustLabel, classesToAdjustNote));
 
     // Verdict badge, the headline message and any stale-price warning.
     final CardPanel verdict = new CardPanel(new BorderLayout(0, 10));
     JPanel badgeRow = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
     badgeRow.setOpaque(false);
-    verdictBadge.setFont(AppStyle.SMALL_BOLD);
-    verdictBadge.setOpaque(true);
-    verdictBadge.setBorder(BorderFactory.createEmptyBorder(5, 10, 5, 10));
     badgeRow.add(verdictBadge);
     verdict.add(badgeRow, BorderLayout.NORTH);
     verdictText.setFont(AppStyle.BASE);
@@ -532,19 +509,16 @@ public class RebalanceView extends JPanel {
     verdictText.setWrapStyleWord(true);
     verdictText.setBorder(null);
     verdict.add(verdictText, BorderLayout.CENTER);
-    warningLabel.setFont(AppStyle.BASE);
-    warningLabel.setOpaque(true);
     warningLabel.setForeground(AppStyle.WARNING_TEXT);
     warningLabel.setBackground(AppStyle.WARNING_BACKGROUND);
-    warningLabel.setBorder(BorderFactory.createEmptyBorder(8, 12, 8, 12));
     warningLabel.setVisible(false);
     verdict.add(warningLabel, BorderLayout.SOUTH);
 
     // Current vs target for every asset class.
     CardPanel driftCard = new CardPanel(new BorderLayout(0, 12));
     driftCard.add(cardTitle("Current vs. target", driftTable), BorderLayout.NORTH);
-    styleTable(driftTable, 1, 3, new DriftCellRenderer());
-    driftCard.add(tableBlock(driftTable), BorderLayout.CENTER);
+    readOnly(driftTable, 1, 3, new DriftCell());
+    driftCard.add(TableStyle.block(driftTable), BorderLayout.CENTER);
 
     // The suggested trades, by asset class and by holding.
     final CardPanel tradesCard = new CardPanel(new BorderLayout(0, 12));
@@ -557,16 +531,15 @@ public class RebalanceView extends JPanel {
     tradesHeader.add(tradesNote);
     tradesCard.add(tradesHeader, BorderLayout.NORTH);
 
-    TradeCellRenderer tradeRenderer = new TradeCellRenderer();
-    styleTable(classTradeTable, 2, 2, tradeRenderer);
-    styleTable(holdingTradeTable, 3, 4, tradeRenderer);
+    readOnly(classTradeTable, 2, 2, new TradeCell());
+    readOnly(holdingTradeTable, 3, 4, new TradeCell());
     JPanel classSection = new JPanel(new BorderLayout(0, 6));
     classSection.setOpaque(false);
-    classSection.add(AppStyle.caption("BY ASSET CLASS"), BorderLayout.NORTH);
-    classSection.add(tableBlock(classTradeTable), BorderLayout.CENTER);
+    classSection.add(AppStyle.caption("By asset class"), BorderLayout.NORTH);
+    classSection.add(TableStyle.block(classTradeTable), BorderLayout.CENTER);
     holdingTradeSection.setOpaque(false);
-    holdingTradeSection.add(AppStyle.caption("BY HOLDING"), BorderLayout.NORTH);
-    holdingTradeSection.add(tableBlock(holdingTradeTable), BorderLayout.CENTER);
+    holdingTradeSection.add(AppStyle.caption("By holding"), BorderLayout.NORTH);
+    holdingTradeSection.add(TableStyle.block(holdingTradeTable), BorderLayout.CENTER);
     unheldNote.setFont(AppStyle.SMALL);
     unheldNote.setForeground(AppStyle.MUTED);
 
@@ -589,8 +562,7 @@ public class RebalanceView extends JPanel {
     tradeArea.add(noTradesLabel, NO_TRADES_CARD);
     tradesCard.add(tradeArea, BorderLayout.CENTER);
 
-    JPanel results = new WidthTrackingPanel();
-    results.setOpaque(false);
+    final PagePanel results = new PagePanel(new GridBagLayout());
     GridBagConstraints c = new GridBagConstraints();
     c.gridx = 0;
     c.weightx = 1;
@@ -613,31 +585,6 @@ public class RebalanceView extends JPanel {
     return filler;
   }
 
-  private static JScrollPane scrollable(JPanel content) {
-    JScrollPane scroll =
-        new JScrollPane(
-            content,
-            JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
-            JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
-    scroll.setBorder(null);
-    scroll.setOpaque(false);
-    scroll.getViewport().setOpaque(false);
-    scroll.getVerticalScrollBar().setUnitIncrement(16);
-    return scroll;
-  }
-
-  private static CardPanel statCard(String caption, JLabel value, JLabel note) {
-    CardPanel card = new CardPanel(new GridLayout(3, 1, 0, 4));
-    card.add(AppStyle.caption(caption));
-    value.setFont(AppStyle.BIG_NUMBER);
-    value.setForeground(AppStyle.TEXT);
-    card.add(value);
-    note.setFont(AppStyle.SMALL);
-    note.setForeground(AppStyle.MUTED);
-    card.add(note);
-    return card;
-  }
-
   private static JLabel cardTitle(String text, JComponent describes) {
     JLabel title = new JLabel(text);
     title.setFont(AppStyle.CARD_TITLE);
@@ -646,57 +593,12 @@ public class RebalanceView extends JPanel {
     return title;
   }
 
-  /** A table with its header above it, sized to fit every row (the page scrolls, not the table). */
-  private static JPanel tableBlock(JTable table) {
-    JPanel block = new JPanel(new BorderLayout());
-    block.setBorder(BorderFactory.createLineBorder(AppStyle.CARD_BORDER));
-    block.setBackground(Color.WHITE);
-    block.add(table.getTableHeader(), BorderLayout.NORTH);
-    block.add(table, BorderLayout.CENTER);
-    return block;
-  }
-
-  /**
-   * Gives a table the same look as the dashboard's holdings table.
-   *
-   * @param firstRight the first column to right-align (numbers)
-   * @param lastRight the last column to right-align
-   */
-  private static void styleTable(
-      JTable table, int firstRight, int lastRight, DefaultTableCellRenderer renderer) {
-    table.setFont(AppStyle.BASE);
-    table.setRowHeight(ROW_HEIGHT);
-    table.setShowVerticalLines(false);
-    table.setGridColor(AppStyle.CARD_BORDER);
-    table.setIntercellSpacing(new Dimension(0, 1));
+  /** Styles a table that only shows results, so its rows cannot be selected. */
+  private static void readOnly(JTable table, int firstRight, int lastRight, TableStyle.Cell cells) {
+    TableStyle.apply(table, firstRight, lastRight, cells);
     table.setFocusable(false);
     table.setRowSelectionAllowed(false);
-    table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-    table.getTableHeader().setReorderingAllowed(false);
     table.getTableHeader().setResizingAllowed(false);
-    table.setDefaultRenderer(Object.class, renderer);
-
-    DefaultTableCellRenderer headerRenderer = new DefaultTableCellRenderer();
-    JTableHeader header = table.getTableHeader();
-    header.setDefaultRenderer(
-        (t, value, selected, focused, row, column) -> {
-          JLabel label =
-              (JLabel)
-                  headerRenderer.getTableCellRendererComponent(t, value, false, false, row, column);
-          label.setFont(AppStyle.SMALL_BOLD);
-          label.setForeground(AppStyle.MUTED);
-          label.setBackground(AppStyle.TABLE_HEADER);
-          label.setOpaque(true);
-          label.setHorizontalAlignment(
-              column >= firstRight && column <= lastRight
-                  ? SwingConstants.RIGHT
-                  : SwingConstants.LEFT);
-          label.setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 12));
-          return label;
-        });
-    header.setPreferredSize(new Dimension(header.getPreferredSize().width, 32));
-    table.putClientProperty("firstRight", firstRight);
-    table.putClientProperty("lastRight", lastRight);
   }
 
   private static JLabel addLabelledField(
@@ -789,129 +691,53 @@ public class RebalanceView extends JPanel {
 
   // ---- renderers and small components ----
 
-  /** Striped rows, numbers right-aligned, and a colour swatch beside each asset class. */
-  private static class StripedCellRenderer extends DefaultTableCellRenderer {
+  /** Puts a colour swatch beside each asset class. */
+  private static class AssetCell extends TableStyle.Cell {
     @Override
     public Component getTableCellRendererComponent(
         JTable table, Object value, boolean selected, boolean focused, int row, int column) {
-      JLabel cell =
-          (JLabel) super.getTableCellRendererComponent(table, value, false, false, row, column);
-      int firstRight = (Integer) table.getClientProperty("firstRight");
-      int lastRight = (Integer) table.getClientProperty("lastRight");
-      cell.setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 12));
-      cell.setFont(AppStyle.BASE);
-      cell.setForeground(AppStyle.TEXT);
-      cell.setHorizontalAlignment(
-          column >= firstRight && column <= lastRight ? SwingConstants.RIGHT : SwingConstants.LEFT);
-      String header = table.getColumnName(column);
-      cell.setIcon(
-          "Asset class".equals(header)
-              ? new SwatchIcon(AppStyle.colourFor(String.valueOf(value)))
-              : null);
-      cell.setIconTextGap(8);
-      cell.setBackground(row % 2 == 0 ? Color.WHITE : AppStyle.TABLE_STRIPE);
-      return cell;
+      super.getTableCellRendererComponent(table, value, false, false, row, column);
+      if ("Asset class".equals(table.getColumnName(column))) {
+        setIcon(new SwatchIcon(AppStyle.colourFor(String.valueOf(value))));
+      }
+      return this;
     }
   }
 
   /** Writes each drift status in colour as well as words. */
-  private final class DriftCellRenderer extends StripedCellRenderer {
+  private final class DriftCell extends AssetCell {
     @Override
     public Component getTableCellRendererComponent(
         JTable table, Object value, boolean selected, boolean focused, int row, int column) {
-      JLabel cell =
-          (JLabel)
-              super.getTableCellRendererComponent(table, value, selected, focused, row, column);
+      super.getTableCellRendererComponent(table, value, selected, focused, row, column);
       if (column == 0) {
-        cell.setFont(AppStyle.BASE.deriveFont(Font.BOLD));
+        setFont(AppStyle.BASE_BOLD);
       }
       if (column == 4 && row < shownDriftRows.size()) {
-        cell.setFont(AppStyle.SMALL_BOLD);
-        cell.setForeground(
-            shownDriftRows.get(row).isOutsideThreshold()
-                ? AppStyle.WARNING_TEXT
-                : AppStyle.SUCCESS_TEXT);
+        boolean outside = shownDriftRows.get(row).isOutsideThreshold();
+        showBadge(
+            outside ? AppStyle.WARNING_TEXT : AppStyle.SUCCESS_TEXT,
+            outside ? AppStyle.WARNING_BACKGROUND : AppStyle.SUCCESS_BACKGROUND);
       }
-      return cell;
+      return this;
     }
   }
 
-  /** Shows BUY and SELL in bold, in different colours. */
-  private static final class TradeCellRenderer extends StripedCellRenderer {
+  /** Shows BUY and SELL as badges in different colours. */
+  private static final class TradeCell extends AssetCell {
     @Override
     public Component getTableCellRendererComponent(
         JTable table, Object value, boolean selected, boolean focused, int row, int column) {
-      JLabel cell =
-          (JLabel)
-              super.getTableCellRendererComponent(table, value, selected, focused, row, column);
+      super.getTableCellRendererComponent(table, value, selected, focused, row, column);
       if (column == 0) {
-        cell.setFont(AppStyle.SMALL_BOLD);
-        cell.setForeground("BUY".equals(value) ? AppStyle.SUCCESS_TEXT : AppStyle.ERROR_TEXT);
+        boolean buy = "BUY".equals(value);
+        showBadge(
+            buy ? AppStyle.SUCCESS_TEXT : AppStyle.ERROR_TEXT,
+            buy ? AppStyle.SUCCESS_BACKGROUND : AppStyle.ERROR_BACKGROUND);
       } else if ("Ticker".equals(table.getColumnName(column))) {
-        cell.setFont(AppStyle.BASE.deriveFont(Font.BOLD));
+        setFont(AppStyle.BASE_BOLD);
       }
-      return cell;
-    }
-  }
-
-  /** A small rounded colour square that marks an asset class. */
-  private static final class SwatchIcon implements Icon {
-    private static final int SIZE = 10;
-    private final Color colour;
-
-    SwatchIcon(Color colour) {
-      this.colour = colour;
-    }
-
-    @Override
-    public void paintIcon(Component c, Graphics g, int x, int y) {
-      Graphics2D g2 = (Graphics2D) g.create();
-      g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-      g2.setColor(colour);
-      g2.fillRoundRect(x, y, SIZE, SIZE, 4, 4);
-      g2.dispose();
-    }
-
-    @Override
-    public int getIconWidth() {
-      return SIZE;
-    }
-
-    @Override
-    public int getIconHeight() {
-      return SIZE;
-    }
-  }
-
-  /** A panel that fills the scroll pane's width, so only vertical scrolling is ever needed. */
-  private static final class WidthTrackingPanel extends JPanel implements Scrollable {
-    WidthTrackingPanel() {
-      super(new GridBagLayout());
-    }
-
-    @Override
-    public Dimension getPreferredScrollableViewportSize() {
-      return getPreferredSize();
-    }
-
-    @Override
-    public int getScrollableUnitIncrement(Rectangle visible, int orientation, int direction) {
-      return 16;
-    }
-
-    @Override
-    public int getScrollableBlockIncrement(Rectangle visible, int orientation, int direction) {
-      return Math.max(visible.height - 32, 16);
-    }
-
-    @Override
-    public boolean getScrollableTracksViewportWidth() {
-      return true;
-    }
-
-    @Override
-    public boolean getScrollableTracksViewportHeight() {
-      return getParent() != null && getParent().getHeight() > getPreferredSize().height;
+      return this;
     }
   }
 }

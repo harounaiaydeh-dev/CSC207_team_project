@@ -9,11 +9,9 @@ import interface_adapter.stock_lookup.StockLookupController;
 import interface_adapter.stock_lookup.StockLookupState;
 import interface_adapter.stock_lookup.StockLookupViewModel;
 import java.awt.BorderLayout;
-import java.awt.Color;
 import java.awt.FlowLayout;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
-import java.awt.GridLayout;
 import java.awt.Insets;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
@@ -23,6 +21,7 @@ import java.util.concurrent.ExecutionException;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
@@ -31,7 +30,9 @@ import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 import view.common.AppStyle;
+import view.common.AppTheme;
 import view.common.CardPanel;
+import view.common.PageHeader;
 import view.common.StyledButton;
 
 /** Displays stock lookup results and lets signed-in users record a buy in their portfolio. */
@@ -131,48 +132,23 @@ public final class StockLookupView extends JPanel {
   private JPanel buildTopPanel() {
     JPanel top = new JPanel(new BorderLayout(0, 12));
     top.setOpaque(false);
-    top.add(buildHeader(), BorderLayout.NORTH);
+    top.add(
+        new PageHeader(
+            "Stock Lookup", "Search a ticker to see its latest close and price history", userLabel),
+        BorderLayout.NORTH);
     top.add(buildSearchPanel(), BorderLayout.CENTER);
     return top;
   }
 
-  private JPanel buildHeader() {
-    JLabel title = new JLabel("Stock Lookup");
-    title.setFont(AppStyle.TITLE);
-    title.setForeground(AppStyle.TEXT);
-    JLabel subtitle = new JLabel("Search a ticker to see its latest close and price history");
-    subtitle.setFont(AppStyle.BASE);
-    subtitle.setForeground(AppStyle.MUTED);
-    userLabel.setFont(AppStyle.BASE);
-    userLabel.setForeground(AppStyle.MUTED);
-
-    JPanel header = new JPanel(new BorderLayout());
-    header.setOpaque(false);
-    JPanel titles = new JPanel(new GridLayout(2, 1, 0, 2));
-    titles.setOpaque(false);
-    titles.add(title);
-    titles.add(subtitle);
-    header.add(titles, BorderLayout.WEST);
-    JPanel right = new JPanel(new FlowLayout(FlowLayout.TRAILING, 0, 0));
-    right.setOpaque(false);
-    right.add(userLabel);
-    header.add(right, BorderLayout.EAST);
-    return header;
-  }
-
   private JPanel buildSearchPanel() {
-    final CardPanel panel = new CardPanel(new GridLayout(0, 1, 0, 6));
-    JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEADING, 8, 0));
-    controls.setOpaque(false);
-    JLabel tickerLabel = AppStyle.caption("TICKER");
+    final CardPanel panel = new CardPanel(new BorderLayout(0, 12));
+    JLabel tickerLabel = AppStyle.caption("Ticker");
     tickerLabel.setLabelFor(ticker);
     AppStyle.styleField(ticker);
     ticker.setToolTipText("Type a ticker symbol (e.g. AAPL, SPY, RY.TRT) and press Enter");
-    controls.add(tickerLabel);
-    controls.add(ticker);
-    controls.add(search);
-    controls.add(Box.createHorizontalStrut(6));
-    JLabel quickLabel = AppStyle.caption("QUICK:");
+    final List<JComponent> controls = new ArrayList<>(List.of(tickerLabel, ticker, search));
+    JLabel quickLabel = AppStyle.caption("Popular");
+    quickLabel.setBorder(BorderFactory.createEmptyBorder(0, 14, 0, 0));
     controls.add(quickLabel);
     for (String symbol : QUICK_TICKERS) {
       JButton chip = AppStyle.chipButton(symbol);
@@ -185,25 +161,24 @@ public final class StockLookupView extends JPanel {
       quickTickerButtons.add(chip);
       controls.add(chip);
     }
-    security.setFont(AppStyle.CARD_TITLE);
-    security.setForeground(AppStyle.TEXT);
-    quote.setFont(AppStyle.CARD_TITLE);
-    quote.setForeground(AppStyle.TEXT);
     lookupStatus.setFont(AppStyle.SMALL);
     lookupStatus.setForeground(AppStyle.MUTED);
-    panel.add(controls);
-    panel.add(security);
-    panel.add(quote);
-    panel.add(lookupStatus);
+    panel.add(AppStyle.row(10, controls), BorderLayout.CENTER);
+    panel.add(lookupStatus, BorderLayout.SOUTH);
     return panel;
   }
 
   private JPanel buildChartCard() {
-    CardPanel card = new CardPanel(new BorderLayout(0, 8));
-    JLabel chartTitle = new JLabel("Price history");
-    chartTitle.setFont(AppStyle.CARD_TITLE);
-    chartTitle.setForeground(AppStyle.TEXT);
-    card.add(chartTitle, BorderLayout.NORTH);
+    final CardPanel card = new CardPanel(new BorderLayout(0, 8));
+    security.setFont(AppStyle.CARD_TITLE);
+    security.setForeground(AppStyle.MUTED);
+    quote.setFont(AppStyle.BASE_BOLD.deriveFont(20f));
+    quote.setForeground(AppStyle.TEXT);
+    JPanel heading = new JPanel(new BorderLayout(0, 4));
+    heading.setOpaque(false);
+    heading.add(security, BorderLayout.NORTH);
+    heading.add(quote, BorderLayout.CENTER);
+    card.add(heading, BorderLayout.NORTH);
     card.add(chart, BorderLayout.CENTER);
     return card;
   }
@@ -211,12 +186,8 @@ public final class StockLookupView extends JPanel {
   /** Builds the purchase controls, inline trade form, and holdings summary. */
   private JPanel buildPortfolioPanel() {
     final CardPanel panel = new CardPanel(new BorderLayout(0, 8));
-    JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEADING, 8, 0));
-    controls.setOpaque(false);
     portfolioStatus.setFont(AppStyle.BASE);
     portfolioStatus.setForeground(AppStyle.TEXT);
-    controls.add(add);
-    controls.add(portfolioStatus);
 
     purchaseForm.setOpaque(false);
     purchaseForm.setVisible(false);
@@ -251,17 +222,17 @@ public final class StockLookupView extends JPanel {
     c.insets = new Insets(0, 4, 0, 0);
     purchaseForm.add(formButtons, c);
 
-    JPanel purchaseControls = new JPanel(new BorderLayout(0, 8));
+    JPanel purchaseControls = new JPanel(new BorderLayout(0, 14));
     purchaseControls.setOpaque(false);
-    purchaseControls.add(controls, BorderLayout.NORTH);
+    purchaseControls.add(AppStyle.row(14, List.of(add, portfolioStatus)), BorderLayout.NORTH);
     purchaseControls.add(purchaseForm, BorderLayout.CENTER);
     holdings.setEditable(false);
     holdings.setFont(AppStyle.BASE);
     holdings.setForeground(AppStyle.TEXT);
-    holdings.setBackground(Color.WHITE);
+    holdings.setBackground(AppStyle.RAISED);
     holdings.setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 8));
     holdings.getAccessibleContext().setAccessibleName("Portfolio holdings");
-    holdingsScroll.setBorder(BorderFactory.createLineBorder(AppStyle.CARD_BORDER));
+    AppTheme.styleScroll(holdingsScroll);
     holdingsScroll.setVisible(false);
     panel.add(purchaseControls, BorderLayout.NORTH);
     panel.add(holdingsScroll, BorderLayout.CENTER);

@@ -25,7 +25,7 @@ The MVP is the minimal set below. Anything else is a stretch goal and is only st
 
 ### UC2: Portfolio Dashboard (Lead: Ryan)
 - **User story:** As an investor, I want to record my trades and cash, and see what my portfolio is worth, how it is split across stocks, bonds, commodities and cash, and how much I have gained or lost.
-- **Main flow:** The user records a buy or sell (ticker, number of shares, price and date) or a cash deposit or withdrawal. The dashboard shows the total value, the split by asset class, each holding with its average cost and gain or loss, and the full trade history. A trade entered by mistake can be deleted from the history.
+- **Main flow:** The user records a buy or sell (ticker, number of shares, price and date) or a cash deposit or withdrawal. The dashboard shows the total value and a chart of it over time next to what the user paid, the split by asset class, each holding with its average cost and gain or loss, and the full trade history. A trade entered by mistake can be deleted from the history.
 - **Error cases:** Unknown ticker; a trade dated in the future; selling shares, or withdrawing cash, that the user did not have on that date; a quantity or price that is not a positive number; deleting a purchase that later sales depend on; current prices unavailable (the last known price is used and the user is told).
 
 ### UC3: Stock Lookup (Lead: Diego)
@@ -108,9 +108,13 @@ src/main/java/
                        Pbkdf2PasswordHasher
   view/                StockLookupView, StockPriceChart,
                        TickerSuggestions
-    common/            AppStyle, CardPanel, StyledButton
+    common/            AppTheme and AppStyle (colours, fonts),
+                       SideBar, PageHeader, CardPanel,
+                       TableStyle, SegmentedBox, ...
     account/  dashboard/  performance/  rebalance/
   app/                 Main (entry point), wiring
+src/main/resources/
+  fonts/               Inter (SIL Open Font License)
 src/test/java/         mirrors the packages above
 ```
 
@@ -150,8 +154,8 @@ Interactors depend only on these interfaces so tests can use in-memory stubs.
 
 1. Use Java 11 or newer and Maven. Configure the API key or import authorized observations as described below.
 2. Run `mvn compile exec:java`.
-3. Sign up or log in, then navigate across all four feature tabs in the signed-in workspace:
-   - **Dashboard (UC2):** Add buy/sell transactions and cash deposits/withdrawals, view total value, asset-class allocation, average cost and gain/loss, and delete mistaken trades from the History tab.
+3. Sign up or log in, then use the side bar to move between the four features:
+   - **Dashboard (UC2):** Add buy/sell transactions and cash deposits/withdrawals, view total value and how it has changed (1M to All), asset-class allocation, average cost and gain/loss, and delete mistaken trades from the History tab.
    - **Stock Lookup (UC3):** Search a ticker such as `AAPL`, `MSFT`, `BND`, or `GLD`, view its price chart, and click **Add to portfolio** to record a buy in your signed-in account's portfolio.
    - **Performance (UC4):** Compare your portfolio's nominal and inflation-adjusted returns against the S&P 500 (`SPY`), S&P/TSX 60 (`XIU`), and CPI inflation.
    - **Rebalance (UC5):** Enter target asset-class percentages and a drift threshold to compute exact buy/sell rebalancing trades by asset class and by holding.

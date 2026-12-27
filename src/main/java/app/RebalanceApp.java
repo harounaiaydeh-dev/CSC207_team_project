@@ -16,11 +16,11 @@ import java.time.LocalDate;
 import java.util.Map;
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
-import javax.swing.UIManager;
 import use_case.PortfolioRepository;
 import use_case.dashboard.PriceUnavailableException;
 import use_case.rebalance.RebalanceInteractor;
 import use_case.rebalance.RebalanceStockDataAccessInterface;
+import view.common.AppTheme;
 import view.rebalance.RebalanceView;
 
 /**
@@ -42,8 +42,7 @@ public final class RebalanceApp {
 
   /** Starts this feature on its own with demo data. */
   public static void main(String[] args) {
-    // Plain (not bold) text in Java's default look; the combined app's Main should do this too.
-    UIManager.put("swing.boldMetal", Boolean.FALSE);
+    AppTheme.install();
     SwingUtilities.invokeLater(
         () -> {
           PortfolioRepository portfolios = new InMemoryPortfolioRepository();

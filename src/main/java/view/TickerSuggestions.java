@@ -42,13 +42,13 @@ public final class TickerSuggestions {
     this.input = input;
     this.search = search;
     popup.setFocusable(false);
-    popup.setBorder(BorderFactory.createLineBorder(AppStyle.CARD_BORDER));
+    popup.setBorder(BorderFactory.createLineBorder(AppStyle.FIELD_BORDER));
     options.setFocusable(false);
     options.setFont(AppStyle.BASE);
-    options.setBackground(AppStyle.CARD);
+    options.setBackground(AppStyle.RAISED);
     options.setForeground(AppStyle.TEXT);
-    options.setSelectionBackground(AppStyle.ACCENT);
-    options.setSelectionForeground(AppStyle.CARD);
+    options.setSelectionBackground(AppStyle.RAISED_HOVER);
+    options.setSelectionForeground(AppStyle.TEXT);
     options.setFixedCellHeight(26);
     options.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
     options.getAccessibleContext().setAccessibleName("Ticker suggestions");

@@ -4,24 +4,27 @@ import interface_adapter.account.LoggedInState;
 import interface_adapter.account.LoggedInViewModel;
 import interface_adapter.account.LogoutController;
 import java.awt.BorderLayout;
-import java.awt.FlowLayout;
-import java.awt.GridLayout;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JTabbedPane;
 import javax.swing.SwingUtilities;
 import view.common.AppStyle;
+import view.common.NavIcon;
+import view.common.PageHeader;
+import view.common.SideBar;
 import view.common.StyledButton;
 
 /**
- * The screen shown while a user is logged in: a header with the app name, the user's name and a
- * log-out button, above the signed-in content (added by the app).
+ * The screen shown while a user is logged in: a side bar with the app's name, links to every
+ * feature, the user's name and a log-out button, beside the selected feature.
  */
 public class LoggedInView extends JPanel {
   private final LoggedInViewModel viewModel;
 
   private final JLabel greetingLabel = new JLabel(" ");
+  private final SideBar sideBar;
 
   /**
    * Creates the screen.
@@ -30,15 +33,23 @@ public class LoggedInView extends JPanel {
    * @param viewModel the session state this screen displays
    */
   public LoggedInView(LogoutController logoutController, LoggedInViewModel viewModel) {
-    super(new BorderLayout(0, 12));
+    super(new BorderLayout());
     this.viewModel = viewModel;
+    // The feature screens leave out the user's name when they are inside this one.
+    setName(PageHeader.SHOWS_USER);
     setBackground(AppStyle.PAGE);
-    setBorder(BorderFactory.createEmptyBorder(20, 24, 24, 24));
 
-    JButton logoutButton = new StyledButton("Log out", false);
+    final JButton logoutButton = new StyledButton("Log out", false);
     greetingLabel.setName("greeting");
+    greetingLabel.setForeground(AppStyle.MUTED);
+    greetingLabel.setBorder(BorderFactory.createEmptyBorder(0, 4, 0, 4));
     logoutButton.setName("logoutButton");
-    add(buildHeader(logoutButton), BorderLayout.NORTH);
+    JPanel user = new JPanel(new BorderLayout(0, 12));
+    user.setOpaque(false);
+    user.add(greetingLabel, BorderLayout.NORTH);
+    user.add(logoutButton, BorderLayout.CENTER);
+    sideBar = new SideBar(user);
+    add(sideBar, BorderLayout.WEST);
 
     logoutButton.addActionListener(e -> logoutController.execute());
     viewModel.addPropertyChangeListener(e -> onEdt(() -> show((LoggedInState) e.getNewValue())));
@@ -49,32 +60,22 @@ public class LoggedInView extends JPanel {
     return viewModel.getViewName();
   }
 
-  private void show(LoggedInState state) {
-    greetingLabel.setText(state.isLoggedIn() ? "Logged in as " + state.getUsername() : " ");
+  /**
+   * Shows the feature screens, with a side bar link for each.
+   *
+   * @param features one tab per feature
+   * @param icons one side bar icon per tab, in the same order
+   */
+  public void showFeatures(JTabbedPane features, NavIcon... icons) {
+    sideBar.navigate(features, icons);
+    add(features, BorderLayout.CENTER);
   }
 
-  /** Title and greeting on the left, log-out on the right, matching the dashboard header. */
-  private JPanel buildHeader(JButton logoutButton) {
-    JLabel title = new JLabel("Portfolio Tracker");
-    title.setFont(AppStyle.TITLE);
-    title.setForeground(AppStyle.TEXT);
-    greetingLabel.setFont(AppStyle.BASE);
-    greetingLabel.setForeground(AppStyle.MUTED);
-
-    JPanel titles = new JPanel(new GridLayout(2, 1, 0, 2));
-    titles.setOpaque(false);
-    titles.add(title);
-    titles.add(greetingLabel);
-
-    JPanel actions = new JPanel(new FlowLayout(FlowLayout.TRAILING, 0, 0));
-    actions.setOpaque(false);
-    actions.add(logoutButton);
-
-    JPanel header = new JPanel(new BorderLayout());
-    header.setOpaque(false);
-    header.add(titles, BorderLayout.WEST);
-    header.add(actions, BorderLayout.EAST);
-    return header;
+  private void show(LoggedInState state) {
+    String text = state.isLoggedIn() ? "Logged in as " + state.getUsername() : " ";
+    greetingLabel.setFont(AppStyle.fontFor(AppStyle.SMALL, text));
+    greetingLabel.setText(text);
+    greetingLabel.setToolTipText(state.isLoggedIn() ? text : null);
   }
 
   /** Swing components must only be touched on the event dispatch thread. */

@@ -15,11 +15,11 @@ import java.awt.Dimension;
 import java.time.LocalDate;
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
-import javax.swing.UIManager;
 import use_case.InflationDataGateway;
 import use_case.PortfolioRepository;
 import use_case.performance.PerformanceInteractor;
 import use_case.performance.PerformanceStockDataAccessInterface;
+import view.common.AppTheme;
 import view.performance.PerformanceView;
 
 /**
@@ -37,8 +37,7 @@ public final class PerformanceApp {
 
   /** Starts this feature on its own with demo data. */
   public static void main(String[] args) {
-    // Plain (not bold) text in Java's default look; the combined app's Main should do this too.
-    UIManager.put("swing.boldMetal", Boolean.FALSE);
+    AppTheme.install();
     SwingUtilities.invokeLater(
         () -> {
           DemoStockDataAccess demoData = new DemoStockDataAccess();

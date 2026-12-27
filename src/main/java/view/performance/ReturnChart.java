@@ -6,7 +6,6 @@ import java.awt.Dimension;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
-import java.awt.RenderingHints;
 import java.awt.Stroke;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -24,9 +23,9 @@ import view.common.AppStyle;
  * are also shown as text by the screen, so colour is never the only way to read it.
  */
 class ReturnChart extends JPanel {
-  static final Color PORTFOLIO_COLOUR = new Color(0x0072B2);
-  static final Color BENCHMARK_COLOUR = new Color(0xE69F00);
-  static final Color INFLATION_COLOUR = new Color(0x6B7280);
+  static final Color PORTFOLIO_COLOUR = AppStyle.SERIES_MAIN;
+  static final Color BENCHMARK_COLOUR = AppStyle.SERIES_COMPARE;
+  static final Color INFLATION_COLOUR = AppStyle.SERIES_CONTEXT;
 
   private static final int LEFT = 56;
   private static final int RIGHT = 16;
@@ -125,9 +124,7 @@ class ReturnChart extends JPanel {
   protected void paintComponent(Graphics g) {
     super.paintComponent(g);
     Graphics2D g2 = (Graphics2D) g.create();
-    g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-    g2.setRenderingHint(
-        RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+    AppStyle.smooth(g2);
     g2.setFont(AppStyle.SMALL);
     FontMetrics metrics = g2.getFontMetrics();
 
@@ -237,9 +234,11 @@ class ReturnChart extends JPanel {
     int boxX = x + 12 + boxW > LEFT + plotWidth ? x - 12 - boxW : x + 12;
     int boxY = TOP + 6;
 
+    g2.setColor(AppStyle.RAISED);
+    g2.fillRoundRect(boxX, boxY, boxW, boxH, 14, 14);
+    g2.setColor(AppStyle.FIELD_BORDER);
+    g2.drawRoundRect(boxX, boxY, boxW, boxH, 14, 14);
     g2.setColor(AppStyle.TEXT);
-    g2.fillRoundRect(boxX, boxY, boxW, boxH, 8, 8);
-    g2.setColor(Color.WHITE);
     for (int i = 0; i < lines.length; i++) {
       g2.drawString(lines[i], boxX + 8, boxY + 6 + fm.getAscent() + i * lineH);
     }
@@ -261,7 +260,7 @@ class ReturnChart extends JPanel {
       return;
     }
     int y = toY(value, min, max, plotHeight);
-    g2.setColor(Color.WHITE);
+    g2.setColor(AppStyle.CARD);
     g2.fillOval(x - 5, y - 5, 10, 10);
     g2.setColor(colour);
     g2.fillOval(x - 3, y - 3, 6, 6);

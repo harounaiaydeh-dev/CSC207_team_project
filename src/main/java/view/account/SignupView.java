@@ -10,6 +10,7 @@ import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
+import view.common.RoundedLabel;
 import view.common.StyledButton;
 
 /**
@@ -25,7 +26,7 @@ public class SignupView extends JPanel {
   private final JPasswordField passwordField = new JPasswordField(24);
   private final JButton signupButton = new StyledButton("Sign up", true);
   private final JButton toLoginButton = new StyledButton("I already have an account", false);
-  private final JLabel errorLabel = new JLabel(" ");
+  private final JLabel errorLabel = RoundedLabel.banner();
 
   /**
    * Creates the screen.

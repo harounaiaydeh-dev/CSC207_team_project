@@ -1,22 +1,29 @@
 package view.account;
 
 import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
+import java.awt.RadialGradientPaint;
+import java.awt.geom.Point2D;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
+import javax.swing.SwingConstants;
 import view.common.AppStyle;
 import view.common.CardPanel;
+import view.common.NavIcon;
 
 /**
- * The shared layout of the log-in and sign-up screens: a white card centred on the grey page,
- * holding a title, captioned fields, an error banner and two buttons. It only arranges components;
- * the views own them and their behaviour.
+ * The shared layout of the log-in and sign-up screens: a card centred on a glowing dark page,
+ * holding the logo, a title, captioned fields, an error banner and two buttons. It only arranges
+ * components; the views own them and their behaviour.
  */
 final class AccountForm extends JPanel {
   private final JPanel rows = new JPanel(new GridBagLayout());
@@ -35,20 +42,43 @@ final class AccountForm extends JPanel {
 
     rows.setOpaque(false);
     CardPanel card = new CardPanel(new GridBagLayout());
-    card.setBorder(BorderFactory.createEmptyBorder(28, 28, 28, 28));
+    card.setBorder(BorderFactory.createEmptyBorder(32, 34, 34, 34));
     card.add(rows, fill(0, 0));
     // Centres the card on the page.
     add(card, new GridBagConstraints());
 
-    JLabel heading = new JLabel(title);
+    addRow(new JLabel(NavIcon.logo()), 18);
+    JLabel heading = new JLabel(title, SwingConstants.CENTER);
     heading.setFont(AppStyle.TITLE);
     heading.setForeground(AppStyle.TEXT);
-    addRow(heading, 0);
+    addRow(heading, 4);
 
-    JLabel caption = new JLabel(subtitle);
+    JLabel caption = new JLabel(subtitle, SwingConstants.CENTER);
     caption.setFont(AppStyle.BASE);
     caption.setForeground(AppStyle.MUTED);
-    addRow(caption, 20);
+    addRow(caption, 26);
+  }
+
+  /** Paints a soft violet and pink glow rising from the bottom of the page. */
+  @Override
+  protected void paintComponent(Graphics g) {
+    super.paintComponent(g);
+    Graphics2D g2 = (Graphics2D) g.create();
+    AppStyle.smooth(g2);
+    paintGlow(g2, 0.38, AppStyle.SERIES_MAIN, 120);
+    paintGlow(g2, 0.66, AppStyle.GLOW, 95);
+    g2.dispose();
+  }
+
+  private void paintGlow(Graphics2D g2, double across, Color colour, int strength) {
+    float radius = Math.max(1f, Math.max(getWidth(), getHeight()) * 0.55f);
+    g2.setPaint(
+        new RadialGradientPaint(
+            new Point2D.Double(getWidth() * across, getHeight() * 1.12),
+            radius,
+            new float[] {0f, 1f},
+            new Color[] {AppStyle.withAlpha(colour, strength), AppStyle.withAlpha(colour, 0)}));
+    g2.fillRect(0, 0, getWidth(), getHeight());
   }
 
   /** Adds a field with a grey caption above it. */
@@ -98,18 +128,15 @@ final class AccountForm extends JPanel {
 
   /** Adds the error banner. It stays hidden until {@link #showError} gives it a message. */
   void addErrorBanner(JLabel banner) {
-    banner.setFont(AppStyle.BASE);
     banner.setForeground(AppStyle.ERROR_TEXT);
     banner.setBackground(AppStyle.ERROR_BACKGROUND);
-    banner.setOpaque(true);
-    banner.setBorder(BorderFactory.createEmptyBorder(8, 12, 8, 12));
     showError(banner, "");
     addRow(banner, 14);
   }
 
   /** Adds the main action (filled) above the secondary one (outlined). */
   void addButtons(JButton primary, JButton secondary) {
-    addRow(primary, 8);
+    addRow(primary, 10);
     addRow(secondary, 0);
   }
 

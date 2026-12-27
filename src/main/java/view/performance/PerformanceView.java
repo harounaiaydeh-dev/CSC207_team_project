@@ -5,24 +5,18 @@ import interface_adapter.account.LoggedInViewModel;
 import interface_adapter.performance.PerformanceController;
 import interface_adapter.performance.PerformanceState;
 import interface_adapter.performance.PerformanceViewModel;
-import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Color;
-import java.awt.Component;
 import java.awt.FlowLayout;
-import java.awt.Graphics;
-import java.awt.Graphics2D;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.GridLayout;
 import java.awt.Insets;
-import java.awt.RenderingHints;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
-import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
@@ -34,6 +28,10 @@ import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import view.common.AppStyle;
 import view.common.CardPanel;
+import view.common.LineIcon;
+import view.common.PageHeader;
+import view.common.PagePanel;
+import view.common.RoundedLabel;
 import view.common.SessionTask;
 import view.common.StyledButton;
 
@@ -73,16 +71,16 @@ public class PerformanceView extends JPanel {
   private final JTextField startField = new JTextField(9);
   private final JTextField endField = new JTextField(9);
   private final JButton compareButton = new StyledButton("Compare", true);
-  private final JLabel messageLabel = new JLabel(" ");
+  private final JLabel messageLabel = RoundedLabel.banner();
 
   private final JLabel portfolioReturnLabel = new JLabel("-");
   private final JLabel portfolioRealLabel = new JLabel(" ");
-  private final JLabel benchmarkTitleLabel = AppStyle.caption("BENCHMARK");
+  private final JLabel benchmarkTitleLabel = AppStyle.caption("Benchmark");
   private final JLabel benchmarkReturnLabel = new JLabel("-");
   private final JLabel benchmarkRealLabel = new JLabel(" ");
   private final JLabel inflationLabel = new JLabel("-");
-  private final JLabel benchmarkBadge = new JLabel(" ");
-  private final JLabel inflationBadge = new JLabel(" ");
+  private final JLabel benchmarkBadge = RoundedLabel.badge();
+  private final JLabel inflationBadge = RoundedLabel.badge();
   private final JTextArea summaryText = new JTextArea();
   private final JLabel dateRangeLabel = new JLabel(" ");
   private final JLabel benchmarkLegend = new JLabel("Benchmark");
@@ -110,7 +108,7 @@ public class PerformanceView extends JPanel {
     marketTask = new SessionTask(loggedInViewModel);
 
     setBackground(AppStyle.PAGE);
-    setBorder(BorderFactory.createEmptyBorder(20, 24, 24, 24));
+    setBorder(BorderFactory.createEmptyBorder(20, 24, 24, 24 - PagePanel.GUTTER));
     nameComponents();
 
     JPanel top = new JPanel(new GridBagLayout());
@@ -119,8 +117,13 @@ public class PerformanceView extends JPanel {
     c.gridx = 0;
     c.weightx = 1;
     c.fill = GridBagConstraints.HORIZONTAL;
-    c.insets = new Insets(0, 0, 16, 0);
-    top.add(buildHeader(), c);
+    c.insets = new Insets(0, 0, 16, PagePanel.GUTTER);
+    top.add(
+        new PageHeader(
+            "Performance",
+            "Compare your returns with a market index and with inflation",
+            userLabel),
+        c);
     top.add(buildForm(), c);
     add(top, BorderLayout.NORTH);
 
@@ -128,9 +131,13 @@ public class PerformanceView extends JPanel {
     emptyLabel.setForeground(AppStyle.MUTED);
     CardPanel emptyCard = new CardPanel(new BorderLayout());
     emptyCard.add(emptyLabel, BorderLayout.CENTER);
+    JPanel emptyPage = new JPanel(new BorderLayout());
+    emptyPage.setOpaque(false);
+    emptyPage.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, PagePanel.GUTTER));
+    emptyPage.add(emptyCard, BorderLayout.CENTER);
     resultArea.setOpaque(false);
-    resultArea.add(buildResults(), RESULTS_CARD);
-    resultArea.add(emptyCard, EMPTY_CARD);
+    resultArea.add(buildResults().inScrollPane(), RESULTS_CARD);
+    resultArea.add(emptyPage, EMPTY_CARD);
     add(resultArea, BorderLayout.CENTER);
 
     compareButton.addActionListener(e -> compare());
@@ -262,30 +269,6 @@ public class PerformanceView extends JPanel {
 
   // ---- building the layout ----
 
-  private JPanel buildHeader() {
-    JLabel title = new JLabel("Performance");
-    title.setFont(AppStyle.TITLE);
-    title.setForeground(AppStyle.TEXT);
-    JLabel subtitle = new JLabel("Compare your returns with a market index and with inflation");
-    subtitle.setFont(AppStyle.BASE);
-    subtitle.setForeground(AppStyle.MUTED);
-    userLabel.setFont(AppStyle.BASE);
-    userLabel.setForeground(AppStyle.MUTED);
-
-    JPanel header = new JPanel(new BorderLayout());
-    header.setOpaque(false);
-    JPanel titles = new JPanel(new GridLayout(2, 1, 0, 2));
-    titles.setOpaque(false);
-    titles.add(title);
-    titles.add(subtitle);
-    header.add(titles, BorderLayout.WEST);
-    JPanel right = new JPanel(new FlowLayout(FlowLayout.TRAILING, 0, 0));
-    right.setOpaque(false);
-    right.add(userLabel);
-    header.add(right, BorderLayout.EAST);
-    return header;
-  }
-
   private JPanel buildForm() {
     final CardPanel card = new CardPanel(new BorderLayout(0, 12));
     JPanel titleRow = new JPanel(new BorderLayout());
@@ -297,7 +280,7 @@ public class PerformanceView extends JPanel {
 
     JPanel presets = new JPanel(new FlowLayout(FlowLayout.TRAILING, 6, 0));
     presets.setOpaque(false);
-    presets.add(AppStyle.caption("RANGE:"));
+    presets.add(AppStyle.caption("Range"));
     presets.add(rangeChip("1M", () -> applyRange(LocalDate.now().minusMonths(1))));
     presets.add(rangeChip("3M", () -> applyRange(LocalDate.now().minusMonths(3))));
     presets.add(rangeChip("6M", () -> applyRange(LocalDate.now().minusMonths(6))));
@@ -324,9 +307,6 @@ public class PerformanceView extends JPanel {
     fields.add(compareButton, c);
     card.add(fields, BorderLayout.CENTER);
 
-    messageLabel.setFont(AppStyle.BASE);
-    messageLabel.setOpaque(true);
-    messageLabel.setBorder(BorderFactory.createEmptyBorder(8, 12, 8, 12));
     messageLabel.setVisible(false);
     card.add(messageLabel, BorderLayout.SOUTH);
     return card;
@@ -345,13 +325,13 @@ public class PerformanceView extends JPanel {
     endField.setText(LocalDate.now().toString());
   }
 
-  private JPanel buildResults() {
+  private PagePanel buildResults() {
     // Three stat cards in a row.
     JPanel stats = new JPanel(new GridLayout(1, 3, 16, 0));
     stats.setOpaque(false);
     stats.add(
         statCard(
-            AppStyle.caption("YOUR PORTFOLIO"),
+            AppStyle.caption("Your portfolio"),
             portfolioReturnLabel,
             portfolioRealLabel,
             ReturnChart.PORTFOLIO_COLOUR));
@@ -364,7 +344,7 @@ public class PerformanceView extends JPanel {
     JLabel inflationNote = new JLabel("Consumer Price Index");
     stats.add(
         statCard(
-            AppStyle.caption("INFLATION (CPI)"),
+            AppStyle.caption("Inflation (CPI)"),
             inflationLabel,
             inflationNote,
             ReturnChart.INFLATION_COLOUR));
@@ -373,8 +353,6 @@ public class PerformanceView extends JPanel {
     final CardPanel verdict = new CardPanel(new BorderLayout(0, 10));
     JPanel badges = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
     badges.setOpaque(false);
-    styleBadge(benchmarkBadge);
-    styleBadge(inflationBadge);
     badges.add(benchmarkBadge);
     badges.add(Box.createHorizontalStrut(10));
     badges.add(inflationBadge);
@@ -419,31 +397,16 @@ public class PerformanceView extends JPanel {
     legend.add(legendItem(new JLabel("Inflation (dashed)"), ReturnChart.INFLATION_COLOUR, true));
     chartCard.add(legend, BorderLayout.SOUTH);
 
-    JPanel results = new JPanel(new BorderLayout());
-    results.setOpaque(false);
+    PagePanel results = new PagePanel(new BorderLayout());
     results.add(upper, BorderLayout.NORTH);
     results.add(chartCard, BorderLayout.CENTER);
     return results;
   }
 
   private static CardPanel statCard(JLabel caption, JLabel value, JLabel note, Color accent) {
-    CardPanel card = new CardPanel(new GridLayout(3, 1, 0, 4));
     caption.setIcon(new LineIcon(accent, false));
     caption.setIconTextGap(8);
-    card.add(caption);
-    value.setFont(AppStyle.BIG_NUMBER);
-    value.setForeground(AppStyle.TEXT);
-    card.add(value);
-    note.setFont(AppStyle.SMALL);
-    note.setForeground(AppStyle.MUTED);
-    card.add(note);
-    return card;
-  }
-
-  private static void styleBadge(JLabel badge) {
-    badge.setFont(AppStyle.SMALL_BOLD);
-    badge.setOpaque(true);
-    badge.setBorder(BorderFactory.createEmptyBorder(5, 10, 5, 10));
+    return AppStyle.statCard(caption, value, note);
   }
 
   private static JLabel legendItem(JLabel label, Color colour, boolean dashed) {
@@ -500,42 +463,6 @@ public class PerformanceView extends JPanel {
       update.run();
     } else {
       SwingUtilities.invokeLater(update);
-    }
-  }
-
-  /** A short line sample (solid or dashed) used in the legend and card titles. */
-  private static final class LineIcon implements Icon {
-    private final Color colour;
-    private final boolean dashed;
-
-    LineIcon(Color colour, boolean dashed) {
-      this.colour = colour;
-      this.dashed = dashed;
-    }
-
-    @Override
-    public void paintIcon(Component c, Graphics g, int x, int y) {
-      Graphics2D g2 = (Graphics2D) g.create();
-      g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-      g2.setColor(colour);
-      g2.setStroke(
-          dashed
-              ? new BasicStroke(
-                  2.5f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND, 10f, new float[] {4f, 3f}, 0f)
-              : new BasicStroke(3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-      int mid = y + getIconHeight() / 2;
-      g2.drawLine(x + 1, mid, x + getIconWidth() - 1, mid);
-      g2.dispose();
-    }
-
-    @Override
-    public int getIconWidth() {
-      return 18;
-    }
-
-    @Override
-    public int getIconHeight() {
-      return 10;
     }
   }
 }

@@ -4,9 +4,9 @@ import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.FontMetrics;
+import java.awt.GradientPaint;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
-import java.awt.RenderingHints;
 import java.awt.Stroke;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -20,8 +20,7 @@ import view.common.AppStyle;
 
 /** Draws daily closing prices in trading-session order with interactive hover inspection. */
 final class StockPriceChart extends JPanel {
-  private static final Color LINE_COLOUR = new Color(16, 91, 153);
-  private static final Color AREA_FILL = new Color(37, 99, 235, 22);
+  private static final Color LINE_COLOUR = AppStyle.SERIES_MAIN;
   private static final int LEFT = 78;
   private static final int TOP = 34;
   private static final int RIGHT_PAD = 24;
@@ -34,7 +33,7 @@ final class StockPriceChart extends JPanel {
 
   StockPriceChart() {
     setPreferredSize(new Dimension(660, 260));
-    setBackground(AppStyle.CARD);
+    setOpaque(false);
     getAccessibleContext().setAccessibleName("Daily closing price chart");
 
     addMouseMotionListener(
@@ -95,9 +94,7 @@ final class StockPriceChart extends JPanel {
 
     Graphics2D chart = (Graphics2D) graphics.create();
     try {
-      chart.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-      chart.setRenderingHint(
-          RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+      AppStyle.smooth(chart);
       chart.setFont(AppStyle.SMALL);
       if (closes.isEmpty()) {
         chart.setColor(AppStyle.MUTED);
@@ -163,7 +160,7 @@ final class StockPriceChart extends JPanel {
     for (int line = 0; line <= 4; line++) {
       int y = top + (bottom - top) * line / 4;
       double value = high - (high - low) * line / 4;
-      chart.setColor(new Color(226, 232, 240));
+      chart.setColor(AppStyle.CARD_BORDER);
       chart.drawLine(left, y, right, y);
       chart.setColor(AppStyle.MUTED);
       String label = String.format(Locale.ROOT, "%,.2f", value);
@@ -195,7 +192,14 @@ final class StockPriceChart extends JPanel {
       }
     }
     if (closes.size() > 1) {
-      chart.setColor(AREA_FILL);
+      chart.setPaint(
+          new GradientPaint(
+              0,
+              top,
+              AppStyle.withAlpha(LINE_COLOUR, 120),
+              0,
+              bottom,
+              AppStyle.withAlpha(AppStyle.GLOW, 10)));
       chart.fill(areaPath);
       chart.setColor(LINE_COLOUR);
       chart.setStroke(new BasicStroke(2.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
@@ -225,7 +229,7 @@ final class StockPriceChart extends JPanel {
     chart.drawLine(x, top, x, bottom);
     chart.setStroke(prev);
 
-    chart.setColor(Color.WHITE);
+    chart.setColor(AppStyle.CARD);
     chart.fillOval(x - 5, y - 5, 10, 10);
     chart.setColor(LINE_COLOUR);
     chart.fillOval(x - 3, y - 3, 6, 6);
@@ -248,9 +252,11 @@ final class StockPriceChart extends JPanel {
     int boxX = x + 12 + boxW > right ? x - 12 - boxW : x + 12;
     int boxY = Math.max(top + 2, Math.min(y - boxH / 2, bottom - boxH - 2));
 
+    chart.setColor(AppStyle.RAISED);
+    chart.fillRoundRect(boxX, boxY, boxW, boxH, 14, 14);
+    chart.setColor(AppStyle.FIELD_BORDER);
+    chart.drawRoundRect(boxX, boxY, boxW, boxH, 14, 14);
     chart.setColor(AppStyle.TEXT);
-    chart.fillRoundRect(boxX, boxY, boxW, boxH, 8, 8);
-    chart.setColor(Color.WHITE);
     chart.drawString(label, boxX + 8, boxY + fm.getAscent() + 5);
   }
 }

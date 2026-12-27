@@ -9,21 +9,21 @@ import interface_adapter.dashboard.DeleteTransactionController;
 import interface_adapter.dashboard.HoldingTableRow;
 import interface_adapter.dashboard.LoadDashboardController;
 import interface_adapter.dashboard.TransactionTableRow;
+import interface_adapter.dashboard.ValueHistoryController;
+import interface_adapter.dashboard.ValueHistoryState;
+import interface_adapter.dashboard.ValueHistoryViewModel;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
-import java.awt.Font;
-import java.awt.Graphics;
-import java.awt.Graphics2D;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.GridLayout;
 import java.awt.Insets;
-import java.awt.Rectangle;
-import java.awt.RenderingHints;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.time.LocalDate;
@@ -37,37 +37,41 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
-import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
-import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
-import javax.swing.ListSelectionModel;
-import javax.swing.Scrollable;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
-import javax.swing.table.DefaultTableCellRenderer;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import javax.swing.table.DefaultTableModel;
-import javax.swing.table.JTableHeader;
 import javax.swing.table.TableRowSorter;
 import view.TickerSuggestions;
 import view.common.AppStyle;
 import view.common.CardPanel;
+import view.common.LineIcon;
+import view.common.PageHeader;
+import view.common.PagePanel;
+import view.common.RoundedLabel;
+import view.common.SegmentedBox;
 import view.common.SessionTask;
 import view.common.StyledButton;
+import view.common.SwatchIcon;
+import view.common.TableStyle;
 
 /**
  * The Portfolio Dashboard screen (UC2).
  *
- * <p>Layout, top to bottom: a header with the user's name and a refresh button; two summary cards
- * (total value, and allocation as a coloured bar with text percentages); a form for adding a buy or
- * sell; and a card that switches between the holdings table (with average cost and gain or loss)
- * and the transaction history, where a mistaken trade can be deleted.
+ * <p>Layout: a header with a refresh button and a message banner stay at the top. Below them, the
+ * wide left column has the total value with a chart of it over time, then a card that switches
+ * between the holdings table (with average cost and gain or loss) and the transaction history,
+ * where a mistaken trade can be deleted. The narrow right column has the allocation and the form
+ * for adding a buy or sell.
  *
  * <p>Like every View, it only reads input, calls a controller, and displays the state in its
  * ViewModel. It loads the dashboard automatically when a user logs in, by listening to the shared
@@ -83,21 +87,27 @@ public class DashboardView extends JPanel {
   private static final String[] HISTORY_COLUMNS = {
     "Date", "Type", "Ticker", "Shares", "Price", "Total"
   };
+  private static final int GAP = 18;
+  private static final int SIDE_WIDTH = 324;
+
+  /** The narrowest page on which every table column fits beside the form. */
+  private static final int WIDE_PAGE = 1060;
+
   private static final int PRICE_COLUMN = 4;
   private static final int GAIN_COLUMN = 6;
   private static final String TABLE_CARD = "table";
   private static final String EMPTY_CARD = "empty";
   private static final String HISTORY_CARD = "history";
-  private static final String HOLDINGS_HINT =
-      "Click a column to sort  ·  Double-click a row to trade";
-  private static final String HISTORY_HINT = "Select a trade, then press Delete to undo a mistake";
+  private static final String HOLDINGS_HINT = "Double-click a row to trade.";
+  private static final String HISTORY_HINT = "Select a trade to delete a mistake.";
   private static final String NO_HISTORY = "No transactions yet.";
 
   /** A plain number: digits with optional thousands commas and decimals, e.g. 1,250.5 or .5. */
   private static final Pattern NUMBER = Pattern.compile("-?(\\d{1,3}(,\\d{3})+|\\d+)?(\\.\\d+)?");
 
   private static final Pattern FIRST_NUMBER = Pattern.compile("-?[0-9][0-9,]*(\\.[0-9]+)?");
-  private static final String NO_HOLDINGS = "No holdings yet. Add your first transaction above.";
+  private static final String NO_HOLDINGS =
+      "No holdings yet. Add your first transaction on the right.";
   private static final String LOGGED_OUT = "Log in to see your portfolio.";
 
   private final AddTransactionController addTransactionController;
@@ -107,14 +117,29 @@ public class DashboardView extends JPanel {
   private final LoggedInViewModel loggedInViewModel;
   private final SessionTask marketTask;
 
+  /** Loads the chart separately, so a slow download never blocks the form. */
+  private final SessionTask chartTask;
+
+  private final ValueHistoryController valueHistoryController;
+
   private final JLabel userLabel = new JLabel(" ");
   private final JButton refreshButton = new StyledButton("Refresh prices", false);
 
   private final JLabel totalLabel = new JLabel("-");
   private final JLabel holdingsCountLabel = new JLabel(" ");
-  private final JLabel totalGainLabel = new JLabel(" ");
+  private final JLabel totalGainLabel = RoundedLabel.badge();
+  private final Component badgeGap = Box.createHorizontalStrut(10);
   private final AllocationBar allocationBar = new AllocationBar();
-  private final JPanel allocationLegend = new JPanel(new FlowLayout(FlowLayout.LEADING, 14, 0));
+  private final JPanel allocationLegend = new JPanel(new GridLayout(0, 2, 6, 8));
+
+  private static final String[] RANGES = {"1M", "3M", "6M", "1Y", "All"};
+
+  /** Three months reuses the closes already saved for today's prices, so it costs no requests. */
+  private static final String DEFAULT_RANGE = "3M";
+
+  private final JComboBox<String> rangeBox = new SegmentedBox(RANGES);
+  private final ValueChart valueChart = new ValueChart();
+  private final JLabel chartNote = new JLabel(" ");
 
   /** Asset types the user can pick: what is shown, and the name sent to the use case. */
   private static final String[] ASSET_TYPE_LABELS = {
@@ -128,8 +153,7 @@ public class DashboardView extends JPanel {
 
   private final JComboBox<String> assetTypeBox = new JComboBox<>(ASSET_TYPE_LABELS);
   private final JTextField tickerField = new JTextField(7);
-  private final JComboBox<String> typeBox = new JComboBox<>(TRADE_SIDES);
-  private final JLabel typeCaption = AppStyle.caption("Buy or sell");
+  private final JComboBox<String> typeBox = new SegmentedBox(TRADE_SIDES);
   private final JLabel quantityCaption = AppStyle.caption("Quantity");
   private final JLabel priceCaption = AppStyle.caption("Price per share");
   private final JTextField quantityField = new JTextField(6);
@@ -137,8 +161,9 @@ public class DashboardView extends JPanel {
       new TickerSuggestions(tickerField, () -> quantityField.requestFocusInWindow());
   private final JTextField priceField = new JTextField(7);
   private final JTextField dateField = new JTextField(9);
+  private final JLabel estimateLabel = new JLabel("-");
   private final JButton addButton = new StyledButton("Add transaction", true);
-  private final JLabel messageLabel = new JLabel(" ");
+  private final JLabel messageLabel = RoundedLabel.banner();
 
   private final DefaultTableModel holdingsModel =
       new DefaultTableModel(COLUMNS, 0) {
@@ -150,7 +175,7 @@ public class DashboardView extends JPanel {
   private final JTable holdingsTable = new JTable(holdingsModel);
   private final JLabel emptyHoldingsLabel = new JLabel(NO_HOLDINGS, SwingConstants.CENTER);
   private final CardLayout holdingsCards = new CardLayout();
-  private final JPanel holdingsArea = new JPanel(holdingsCards);
+  private final JPanel holdingsArea = new CurrentCardPanel(holdingsCards);
 
   private final DefaultTableModel historyModel =
       new DefaultTableModel(HISTORY_COLUMNS, 0) {
@@ -162,19 +187,18 @@ public class DashboardView extends JPanel {
   private final JTable historyTable = new JTable(historyModel);
   private final JLabel emptyHistoryLabel = new JLabel(NO_HISTORY, SwingConstants.CENTER);
   private final CardLayout historyCards = new CardLayout();
-  private final JPanel historyArea = new JPanel(historyCards);
+  private final JPanel historyArea = new CurrentCardPanel(historyCards);
   private final JButton deleteButton = new StyledButton("Delete selected", false);
 
   /** Transaction ids in the same order as the history table's rows. */
   private final List<String> historyIds = new ArrayList<>();
 
   private final CardLayout viewCards = new CardLayout();
-  private final JPanel viewArea = new JPanel(viewCards);
+  private final JPanel viewArea = new CurrentCardPanel(viewCards);
   private final JButton holdingsTab = new StyledButton("Holdings", true);
   private final JButton historyTab = new StyledButton("History", false);
   private final JLabel tableHint = new JLabel(HOLDINGS_HINT);
   private final JPanel holdingsHeaderRow = new JPanel(new BorderLayout());
-  private boolean showingHistory;
 
   /** True between clicking "Add transaction" and the result arriving. */
   private boolean waitingForAdd;
@@ -186,6 +210,7 @@ public class DashboardView extends JPanel {
   private String pendingSuccess = "";
 
   private boolean refreshQueued;
+  private boolean chartQueued;
 
   /**
    * Creates the dashboard screen.
@@ -193,49 +218,49 @@ public class DashboardView extends JPanel {
    * @param addTransactionController starts the "add a transaction" use case
    * @param loadDashboardController starts the "load dashboard" use case
    * @param deleteTransactionController starts the "delete a transaction" use case
+   * @param valueHistoryController starts the "portfolio value over time" use case
    * @param dashboardViewModel holds what this screen displays
+   * @param valueHistoryViewModel holds what the value chart displays
    * @param loggedInViewModel says who is logged in
    */
   public DashboardView(
       AddTransactionController addTransactionController,
       LoadDashboardController loadDashboardController,
       DeleteTransactionController deleteTransactionController,
+      ValueHistoryController valueHistoryController,
       DashboardViewModel dashboardViewModel,
+      ValueHistoryViewModel valueHistoryViewModel,
       LoggedInViewModel loggedInViewModel) {
     super(new BorderLayout());
     this.addTransactionController = addTransactionController;
     this.loadDashboardController = loadDashboardController;
     this.deleteTransactionController = deleteTransactionController;
+    this.valueHistoryController = valueHistoryController;
     this.dashboardViewModel = dashboardViewModel;
     this.loggedInViewModel = loggedInViewModel;
     marketTask = new SessionTask(loggedInViewModel);
+    chartTask = new SessionTask(loggedInViewModel);
 
     setBackground(AppStyle.PAGE);
-    setBorder(BorderFactory.createEmptyBorder(20, 24, 24, 24));
+    setBorder(BorderFactory.createEmptyBorder(20, 24, 24, 24 - PagePanel.GUTTER));
     nameComponents();
 
-    // Header, summary cards and form stacked at the top; holdings fill the rest.
-    JPanel page = new JPanel(new GridBagLayout());
-    page.setOpaque(false);
+    // The header and any message stay put while the rest of the page scrolls.
+    JPanel top = new JPanel(new GridBagLayout());
+    top.setOpaque(false);
     GridBagConstraints c = new GridBagConstraints();
     c.gridx = 0;
     c.weightx = 1;
     c.fill = GridBagConstraints.HORIZONTAL;
-    c.insets = new Insets(0, 0, 16, 0);
-    page.add(buildHeader(), c);
-    page.add(buildSummaryCards(), c);
-    page.add(buildForm(), c);
-    // Everything scrolls together in a small window, so the tables never get squashed to a row or
-    // two; in a big window the tables simply grow.
-    JPanel content = new ScrollableContent();
-    content.add(page, BorderLayout.NORTH);
-    content.add(buildTables(), BorderLayout.CENTER);
-    JScrollPane scroller = new JScrollPane(content);
-    scroller.setBorder(BorderFactory.createEmptyBorder());
-    scroller.getViewport().setBackground(AppStyle.PAGE);
-    scroller.getVerticalScrollBar().setUnitIncrement(16);
-    scroller.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
-    add(scroller, BorderLayout.CENTER);
+    c.insets = new Insets(0, 0, 16, PagePanel.GUTTER);
+    top.add(
+        new PageHeader(
+            "Dashboard", "Your holdings, trades and cash in one place", userLabel, refreshButton),
+        c);
+    messageLabel.setVisible(false);
+    top.add(messageLabel, c);
+    add(top, BorderLayout.NORTH);
+    add(buildPage().inScrollPane(), BorderLayout.CENTER);
 
     addButton.addActionListener(e -> submitTransaction());
     refreshButton.addActionListener(e -> loadDashboard());
@@ -254,9 +279,31 @@ public class DashboardView extends JPanel {
     quantityField.addActionListener(e -> priceField.requestFocusInWindow());
     priceField.addActionListener(e -> submitTransaction());
     dateField.addActionListener(e -> submitTransaction());
+    rangeBox.addActionListener(e -> loadChart());
+    DocumentListener estimate =
+        new DocumentListener() {
+          @Override
+          public void insertUpdate(DocumentEvent e) {
+            showEstimate();
+          }
+
+          @Override
+          public void removeUpdate(DocumentEvent e) {
+            showEstimate();
+          }
+
+          @Override
+          public void changedUpdate(DocumentEvent e) {
+            showEstimate();
+          }
+        };
+    quantityField.getDocument().addDocumentListener(estimate);
+    priceField.getDocument().addDocumentListener(estimate);
 
     dashboardViewModel.addPropertyChangeListener(
         e -> marketTask.publishForOwner(() -> show((DashboardState) e.getNewValue())));
+    valueHistoryViewModel.addPropertyChangeListener(
+        e -> chartTask.publishForOwner(() -> showChart((ValueHistoryState) e.getNewValue())));
     loggedInViewModel.addPropertyChangeListener(
         e -> onEdt(() -> sessionChanged((LoggedInState) e.getNewValue())));
 
@@ -272,6 +319,7 @@ public class DashboardView extends JPanel {
   /** Keeps provider and repository requests off Swing's event thread in the integrated app. */
   public void enableBackgroundMarketData() {
     marketTask.enableBackground();
+    chartTask.enableBackground();
   }
 
   /** Reloads the signed-in user's portfolio dashboard from the shared repository. */
@@ -433,9 +481,8 @@ public class DashboardView extends JPanel {
         busy -> {
           addButton.setEnabled(!busy);
           refreshButton.setEnabled(!busy);
-          if (busy) {
-            showBanner("Loading portfolio data...", AppStyle.MUTED, AppStyle.CARD);
-          } else if (refreshQueued) {
+          refreshButton.setText(busy ? "Updating..." : "Refresh prices");
+          if (!busy && refreshQueued) {
             refreshQueued = false;
             loadDashboard();
           }
@@ -447,12 +494,73 @@ public class DashboardView extends JPanel {
         });
   }
 
+  /** Asks the controller for the chart over the selected range. */
+  private void loadChart() {
+    String username = loggedInViewModel.getState().getUsername();
+    if (username.isEmpty()) {
+      return;
+    }
+    if (chartTask.isRunning()) {
+      chartQueued = true;
+      return;
+    }
+    LocalDate today = LocalDate.now();
+    LocalDate start = rangeStart(String.valueOf(rangeBox.getSelectedItem()), today);
+    chartTask.run(
+        () -> valueHistoryController.execute(username, start, today),
+        busy -> {
+          if (!busy && chartQueued) {
+            chartQueued = false;
+            loadChart();
+          }
+        },
+        () -> {
+          ValueHistoryState failed = new ValueHistoryState();
+          failed.setMessage("Could not load your portfolio's value over time.");
+          showChart(failed);
+        });
+  }
+
+  /** Returns the first date of a chart range, or null for everything since the first trade. */
+  static LocalDate rangeStart(String range, LocalDate today) {
+    switch (range) {
+      case "1M":
+        return today.minusMonths(1);
+      case "3M":
+        return today.minusMonths(3);
+      case "6M":
+        return today.minusMonths(6);
+      case "1Y":
+        return today.minusYears(1);
+      default:
+        return null;
+    }
+  }
+
+  private void showChart(ValueHistoryState state) {
+    valueChart.setState(state);
+    chartNote.setText(state.getNote().isEmpty() ? " " : state.getNote());
+    chartNote.setToolTipText(state.getNote().isEmpty() ? null : state.getNote());
+  }
+
+  /** Shows what the trade being typed adds up to, before it is recorded. */
+  private void showEstimate() {
+    Double quantity = parseNumber(quantityField.getText(), false);
+    Double price = cashSelected() ? Double.valueOf(1.0) : parseNumber(priceField.getText(), true);
+    boolean known = quantity != null && price != null && quantity > 0 && price > 0;
+    estimateLabel.setText(
+        known ? String.format(java.util.Locale.CANADA, "$%,.2f", quantity * price) : "-");
+  }
+
   /** Loads the new user's dashboard on log in; clears the screen on log out. */
   private void sessionChanged(LoggedInState session) {
     waitingForAdd = false;
     waitingForDelete = false;
     showTable(false);
     refreshQueued = false;
+    chartQueued = false;
+    showChart(new ValueHistoryState());
+    rangeBox.setSelectedItem(DEFAULT_RANGE);
     dashboardViewModel.setState(new DashboardState());
     if (session.isLoggedIn()) {
       userLabel.setText("Signed in as " + session.getUsername());
@@ -492,15 +600,20 @@ public class DashboardView extends JPanel {
     }
     waitingForAdd = false;
     waitingForDelete = false;
+    if (state.getError().isEmpty()) {
+      loadChart();
+    }
   }
 
   private void showTotalGain(String gain) {
+    totalGainLabel.setVisible(!gain.isEmpty());
+    badgeGap.setVisible(!gain.isEmpty());
     if (gain.isEmpty()) {
-      totalGainLabel.setText(" ");
       return;
     }
     totalGainLabel.setText(gain + " unrealized");
     totalGainLabel.setForeground(gainColour(gain));
+    totalGainLabel.setBackground(gainBackground(gain));
   }
 
   private static Color gainColour(String gain) {
@@ -508,6 +621,13 @@ public class DashboardView extends JPanel {
       return AppStyle.ERROR_TEXT;
     }
     return gain.startsWith("+$0.00") ? AppStyle.MUTED : AppStyle.SUCCESS_TEXT;
+  }
+
+  private static Color gainBackground(String gain) {
+    if (gain.startsWith("-")) {
+      return AppStyle.ERROR_BACKGROUND;
+    }
+    return gain.startsWith("+$0.00") ? AppStyle.RAISED : AppStyle.SUCCESS_BACKGROUND;
   }
 
   private void showAllocation(Map<String, String> text, Map<String, Double> percentages) {
@@ -569,7 +689,6 @@ public class DashboardView extends JPanel {
 
   /** Switches the bottom card between the holdings table and the transaction history. */
   private void showTable(boolean history) {
-    showingHistory = history;
     viewCards.show(viewArea, history ? HISTORY_CARD : TABLE_CARD);
     tableHint.setText(history ? HISTORY_HINT : HOLDINGS_HINT);
     ((StyledButton) holdingsTab).setPrimary(!history);
@@ -585,7 +704,7 @@ public class DashboardView extends JPanel {
     userLabel.setText("Not signed in");
     totalLabel.setText("-");
     holdingsCountLabel.setText(" ");
-    totalGainLabel.setText(" ");
+    showTotalGain("");
     historyModel.setRowCount(0);
     historyIds.clear();
     historyTab.setText("History");
@@ -688,7 +807,7 @@ public class DashboardView extends JPanel {
       typeBox.addItem(item);
     }
     typeBox.setSelectedIndex(side);
-    typeCaption.setText(cash ? "Deposit or withdraw" : "Buy or sell");
+    typeBox.getAccessibleContext().setAccessibleName(cash ? "Deposit or withdraw" : "Buy or sell");
     quantityCaption.setText(cash ? "Amount ($)" : "Quantity");
     priceCaption.setText(cash ? "Price" : "Price per share");
     tickerField.setText(cash ? "CASH" : "");
@@ -699,96 +818,149 @@ public class DashboardView extends JPanel {
 
   // ---- building the layout ----
 
-  private JPanel buildHeader() {
-    JLabel title = new JLabel("Portfolio Dashboard");
-    title.setFont(AppStyle.TITLE);
-    title.setForeground(AppStyle.TEXT);
-    userLabel.setFont(AppStyle.BASE);
-    userLabel.setForeground(AppStyle.MUTED);
+  private PagePanel buildPage() {
+    JPanel side = new JPanel(new BorderLayout(0, GAP));
+    side.setOpaque(false);
+    side.add(buildAllocationCard(), BorderLayout.NORTH);
+    side.add(buildForm(), BorderLayout.CENTER);
+    side.setPreferredSize(new Dimension(SIDE_WIDTH, side.getPreferredSize().height));
+    side.setMinimumSize(side.getPreferredSize());
 
-    JPanel titles = new JPanel(new GridLayout(2, 1, 0, 2));
-    titles.setOpaque(false);
-    titles.add(title);
-    titles.add(userLabel);
+    PagePanel page = new PagePanel(new GridBagLayout());
+    // The left cards take whatever width is left, however wide their contents would like to be.
+    JPanel value = new FlexibleWidth(buildValueCard());
+    JPanel tables = new FlexibleWidth(buildTables());
+    arrange(page, value, tables, side, true);
+    page.addComponentListener(
+        new ComponentAdapter() {
+          private boolean wide = true;
 
-    JPanel header = new JPanel(new BorderLayout());
-    header.setOpaque(false);
-    header.add(titles, BorderLayout.WEST);
-    JPanel right = new JPanel(new FlowLayout(FlowLayout.TRAILING, 0, 0));
-    right.setOpaque(false);
-    right.add(refreshButton);
-    header.add(right, BorderLayout.EAST);
-    return header;
+          @Override
+          public void componentResized(ComponentEvent e) {
+            boolean nowWide = page.getWidth() >= WIDE_PAGE;
+            if (nowWide != wide) {
+              wide = nowWide;
+              arrange(page, value, tables, side, wide);
+            }
+          }
+        });
+    return page;
   }
 
-  private JPanel buildSummaryCards() {
-    CardPanel totalCard = new CardPanel(new GridLayout(3, 1, 0, 4));
-    totalCard.add(AppStyle.caption("TOTAL VALUE"));
-    totalLabel.setFont(AppStyle.BIG_NUMBER);
-    totalLabel.setForeground(AppStyle.TEXT);
-    totalCard.add(totalLabel);
-    holdingsCountLabel.setFont(AppStyle.SMALL);
-    holdingsCountLabel.setForeground(AppStyle.MUTED);
-    totalGainLabel.setFont(AppStyle.SMALL_BOLD);
-    totalGainLabel.setToolTipText("Market value minus what you paid for the shares you still hold");
-    JPanel countRow = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
-    countRow.setOpaque(false);
-    countRow.add(holdingsCountLabel);
-    countRow.add(Box.createHorizontalStrut(12));
-    countRow.add(totalGainLabel);
-    totalCard.add(countRow);
-
-    CardPanel allocationCard = new CardPanel(new BorderLayout(0, 10));
-    allocationCard.add(AppStyle.caption("ALLOCATION BY ASSET CLASS"), BorderLayout.NORTH);
-    allocationCard.add(allocationBar, BorderLayout.CENTER);
-    allocationLegend.setOpaque(false);
-    allocationCard.add(allocationLegend, BorderLayout.SOUTH);
-
-    // Both cards ask for no width of their own, so the 35/65 split never changes as the total
-    // grows or shrinks.
-    fixWidth(totalCard);
-    fixWidth(allocationCard);
-    JPanel row = new JPanel(new GridBagLayout());
-    row.setOpaque(false);
+  /** On a wide page the tables sit beside the form; on a narrow one they get the full width. */
+  private static void arrange(JPanel page, JPanel value, JPanel tables, JPanel side, boolean wide) {
+    page.removeAll();
     GridBagConstraints c = new GridBagConstraints();
     c.fill = GridBagConstraints.BOTH;
+    c.weightx = 1;
+    c.insets = new Insets(0, 0, GAP, GAP);
+    page.add(value, c);
+
+    c.gridy = 1;
     c.weighty = 1;
-    c.weightx = 0.35;
-    c.insets = new Insets(0, 0, 0, 8);
-    row.add(totalCard, c);
+    c.gridwidth = wide ? 1 : 2;
+    c.insets = new Insets(0, 0, 0, wide ? GAP : 0);
+    page.add(tables, c);
+
     c.gridx = 1;
-    c.weightx = 0.65;
-    c.insets = new Insets(0, 8, 0, 0);
-    row.add(allocationCard, c);
-    return row;
+    c.gridy = 0;
+    c.gridwidth = 1;
+    c.gridheight = wide ? 2 : 1;
+    c.weightx = 0;
+    c.weighty = 0;
+    c.fill = GridBagConstraints.HORIZONTAL;
+    c.anchor = GridBagConstraints.NORTH;
+    c.insets = new Insets(0, 0, wide ? 0 : GAP, 0);
+    page.add(side, c);
+    page.revalidate();
   }
 
-  /** Keeps a card's height but lets the layout decide its width. */
-  private static void fixWidth(JComponent card) {
-    Dimension preferred = card.getPreferredSize();
-    card.setPreferredSize(new Dimension(1, preferred.height));
-    card.setMinimumSize(new Dimension(1, preferred.height));
+  /** The total value, the gain or loss, and the chart of the value over time. */
+  private JPanel buildValueCard() {
+    totalLabel.setFont(AppStyle.HERO_NUMBER);
+    totalLabel.setForeground(AppStyle.TEXT);
+    holdingsCountLabel.setFont(AppStyle.SMALL);
+    holdingsCountLabel.setForeground(AppStyle.MUTED);
+    holdingsCountLabel.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 4));
+    totalGainLabel.setToolTipText("Market value minus what you paid for the shares you still hold");
+    JPanel detail = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
+    detail.setOpaque(false);
+    detail.add(totalGainLabel);
+    detail.add(badgeGap);
+    detail.add(holdingsCountLabel);
+    rangeBox.setSelectedItem(DEFAULT_RANGE);
+    rangeBox.getAccessibleContext().setAccessibleName("Chart range");
+    rangeBox.setToolTipText("How far back the chart goes");
+    // The picker shares a row with the caption, so a long total never runs into it.
+    JPanel captionRow = new JPanel(new BorderLayout());
+    captionRow.setOpaque(false);
+    captionRow.add(AppStyle.caption("Total value"), BorderLayout.WEST);
+    captionRow.add(rangeBox, BorderLayout.EAST);
+    JPanel head = new JPanel(new BorderLayout(0, 2));
+    head.setOpaque(false);
+    head.add(captionRow, BorderLayout.NORTH);
+    head.add(totalLabel, BorderLayout.CENTER);
+    head.add(detail, BorderLayout.SOUTH);
+
+    JPanel legend = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
+    legend.setOpaque(false);
+    legend.add(chartLegend("Market value", AppStyle.SERIES_MAIN, false));
+    legend.add(Box.createHorizontalStrut(18));
+    legend.add(chartLegend("What you paid", AppStyle.SERIES_CONTEXT, true));
+    chartNote.setFont(AppStyle.SMALL);
+    chartNote.setForeground(AppStyle.WARNING_TEXT);
+    chartNote.setHorizontalAlignment(SwingConstants.TRAILING);
+    JPanel foot = new JPanel(new BorderLayout(18, 0));
+    foot.setOpaque(false);
+    foot.add(legend, BorderLayout.WEST);
+    foot.add(chartNote, BorderLayout.CENTER);
+
+    CardPanel card = new CardPanel(new BorderLayout(0, 8));
+    card.add(head, BorderLayout.NORTH);
+    card.add(valueChart, BorderLayout.CENTER);
+    card.add(foot, BorderLayout.SOUTH);
+    return card;
+  }
+
+  private static JLabel chartLegend(String text, Color colour, boolean dashed) {
+    JLabel label = new JLabel(text, new LineIcon(colour, dashed), SwingConstants.LEADING);
+    label.setFont(AppStyle.SMALL);
+    label.setForeground(AppStyle.MUTED);
+    label.setIconTextGap(8);
+    return label;
+  }
+
+  private JPanel buildAllocationCard() {
+    CardPanel card = new CardPanel(new BorderLayout(0, 16));
+    card.add(cardTitle("Allocation"), BorderLayout.NORTH);
+    card.add(allocationBar, BorderLayout.CENTER);
+    allocationLegend.setOpaque(false);
+    // Room for two rows, so the card keeps its height as asset classes come and go.
+    allocationLegend.setPreferredSize(new Dimension(1, 2 * 18 + 8));
+    card.add(allocationLegend, BorderLayout.SOUTH);
+    return card;
+  }
+
+  private static JLabel cardTitle(String text) {
+    JLabel title = new JLabel(text);
+    title.setFont(AppStyle.CARD_TITLE);
+    title.setForeground(AppStyle.TEXT);
+    return title;
   }
 
   private JPanel buildForm() {
-    CardPanel card = new CardPanel(new BorderLayout(0, 12));
-    JLabel title = new JLabel("Add a transaction");
-    title.setFont(AppStyle.CARD_TITLE);
-    title.setForeground(AppStyle.TEXT);
-    card.add(title, BorderLayout.NORTH);
+    CardPanel card = new CardPanel(new BorderLayout(0, 14));
+    card.add(cardTitle("Add a transaction"), BorderLayout.NORTH);
 
-    JPanel fields = new JPanel(new GridBagLayout());
-    fields.setOpaque(false);
-    GridBagConstraints c = new GridBagConstraints();
-    c.anchor = GridBagConstraints.LAST_LINE_START;
-    c.fill = GridBagConstraints.HORIZONTAL;
-    c.insets = new Insets(0, 0, 0, 12);
-    addLabelledField(fields, c, 0, AppStyle.caption("Asset type"), assetTypeBox, 0.9);
-    addLabelledField(fields, c, 1, AppStyle.caption("Ticker"), tickerField, 0.9);
-    addLabelledField(fields, c, 2, typeCaption, typeBox, 0.8);
-    addLabelledField(fields, c, 3, quantityCaption, quantityField, 0.8);
-    addLabelledField(fields, c, 4, priceCaption, priceField, 0.9);
-    addLabelledField(fields, c, 5, AppStyle.caption("Date (YYYY-MM-DD)"), dateField, 1.1);
+    AppStyle.styleField(typeBox);
+    typeBox.getAccessibleContext().setAccessibleName("Buy or sell");
+    ((SegmentedBox) typeBox)
+        .setHighlight(
+            side ->
+                "SELL".equals(side) || "WITHDRAW".equals(side)
+                    ? AppStyle.ERROR_TEXT
+                    : AppStyle.ACCENT);
+    estimateLabel.setPreferredSize(new Dimension(1, AppStyle.FIELD_HEIGHT));
     assetTypeBox.addActionListener(e -> applyAssetType());
     assetTypeBox.setToolTipText(
         "Leave on Auto-detect, or choose Cash to deposit or withdraw money");
@@ -797,18 +969,31 @@ public class DashboardView extends JPanel {
     priceField.setToolTipText("Execution price per share, e.g. 150.00");
     dateField.setToolTipText("Trade date in YYYY-MM-DD format");
     refreshButton.setToolTipText("Fetch the latest market prices for your holdings");
-    c.gridx = 6;
-    c.gridy = 1;
-    c.weightx = 0;
-    c.insets = new Insets(0, 4, 0, 0);
+
+    JPanel fields = new JPanel(new GridBagLayout());
+    fields.setOpaque(false);
+    GridBagConstraints c = new GridBagConstraints();
+    c.gridx = 0;
+    c.weightx = 1;
+    c.fill = GridBagConstraints.HORIZONTAL;
+    c.insets = new Insets(0, 0, 14, 0);
+    fields.add(typeBox, c);
+    fields.add(
+        pair(
+            labelled(AppStyle.caption("Asset type"), assetTypeBox),
+            labelled(AppStyle.caption("Ticker"), tickerField)),
+        c);
+    fields.add(
+        pair(labelled(quantityCaption, quantityField), labelled(priceCaption, priceField)), c);
+    fields.add(
+        pair(
+            labelled(AppStyle.caption("Date (YYYY-MM-DD)"), dateField),
+            labelled(AppStyle.caption("Estimated total"), estimateLabel)),
+        c);
+    estimateLabel.setFont(AppStyle.CARD_TITLE);
+    c.insets = new Insets(4, 0, 0, 0);
     fields.add(addButton, c);
     card.add(fields, BorderLayout.CENTER);
-
-    messageLabel.setFont(AppStyle.BASE);
-    messageLabel.setOpaque(true);
-    messageLabel.setBorder(BorderFactory.createEmptyBorder(8, 12, 8, 12));
-    messageLabel.setVisible(false);
-    card.add(messageLabel, BorderLayout.SOUTH);
     return card;
   }
 
@@ -816,23 +1001,26 @@ public class DashboardView extends JPanel {
   private JPanel buildTables() {
     final CardPanel card = new CardPanel(new BorderLayout(0, 12));
     holdingsHeaderRow.setOpaque(false);
-    JPanel switcher = new JPanel(new FlowLayout(FlowLayout.LEADING, 8, 0));
+    JPanel switcher = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
     switcher.setOpaque(false);
     holdingsTab.getAccessibleContext().setAccessibleDescription("Show your current holdings");
     historyTab.getAccessibleContext().setAccessibleDescription("Show every trade you entered");
     switcher.add(holdingsTab);
+    switcher.add(Box.createHorizontalStrut(8));
     switcher.add(historyTab);
     holdingsHeaderRow.add(switcher, BorderLayout.WEST);
-    JPanel right = new JPanel(new FlowLayout(FlowLayout.TRAILING, 12, 0));
+    JPanel right = new JPanel(new BorderLayout(14, 0));
     right.setOpaque(false);
+    right.setBorder(BorderFactory.createEmptyBorder(0, 14, 0, 0));
     tableHint.setFont(AppStyle.SMALL);
     tableHint.setForeground(AppStyle.MUTED);
-    right.add(tableHint);
+    tableHint.setHorizontalAlignment(SwingConstants.TRAILING);
+    right.add(tableHint, BorderLayout.CENTER);
     deleteButton.setVisible(false);
     deleteButton.setEnabled(false);
     deleteButton.setToolTipText("Delete the selected trade and recalculate your holdings");
-    right.add(deleteButton);
-    holdingsHeaderRow.add(right, BorderLayout.EAST);
+    right.add(deleteButton, BorderLayout.EAST);
+    holdingsHeaderRow.add(right, BorderLayout.CENTER);
     card.add(holdingsHeaderRow, BorderLayout.NORTH);
 
     viewArea.setOpaque(false);
@@ -843,22 +1031,9 @@ public class DashboardView extends JPanel {
   }
 
   private JPanel buildHistory() {
-    styleTable(historyTable);
-    historyTable.setDefaultRenderer(Object.class, new HistoryCellRenderer());
-    setColumnWidths(historyTable, 110, 70, 80, 90, 100, 120);
-    historyArea.setPreferredSize(new Dimension(640, 7 * 30));
-    JScrollPane scroll = new JScrollPane(historyTable);
-    scroll.setColumnHeaderView(historyTable.getTableHeader());
-    scroll.setBorder(BorderFactory.createLineBorder(AppStyle.CARD_BORDER));
-    scroll.getViewport().setBackground(Color.WHITE);
-
-    emptyHistoryLabel.setFont(AppStyle.BASE);
-    emptyHistoryLabel.setForeground(AppStyle.MUTED);
-    historyArea.setOpaque(false);
-    historyArea.add(scroll, TABLE_CARD);
-    historyArea.add(emptyHistoryLabel, EMPTY_CARD);
-    historyCards.show(historyArea, EMPTY_CARD);
-    return historyArea;
+    TableStyle.apply(historyTable, 3, HISTORY_COLUMNS.length - 1, new HistoryCell());
+    setColumnWidths(historyTable, 110, 110, 110, 80, 100, 120);
+    return fillTableArea(historyArea, historyTable, emptyHistoryLabel);
   }
 
   /** Gives each column a share of the width; the Gain/Loss column gets room for its percentage. */
@@ -868,24 +1043,20 @@ public class DashboardView extends JPanel {
     }
   }
 
-  private static void styleTable(JTable table) {
-    table.setFont(AppStyle.BASE);
-    table.setRowHeight(30);
-    table.setShowVerticalLines(false);
-    table.setGridColor(AppStyle.CARD_BORDER);
-    table.setIntercellSpacing(new Dimension(0, 1));
-    table.setFillsViewportHeight(true);
-    table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-    table.getTableHeader().setReorderingAllowed(false);
-    styleHeader(table.getTableHeader(), firstNumberColumn(table));
-    table.setPreferredScrollableViewportSize(new Dimension(640, 6 * 30));
+  private static JPanel fillTableArea(JPanel area, JTable table, JLabel empty) {
+    empty.setFont(AppStyle.BASE);
+    empty.setForeground(AppStyle.MUTED);
+    empty.setBorder(BorderFactory.createEmptyBorder(48, 0, 48, 0));
+    area.setOpaque(false);
+    area.add(TableStyle.block(table), TABLE_CARD);
+    area.add(empty, EMPTY_CARD);
+    ((CardLayout) area.getLayout()).show(area, EMPTY_CARD);
+    return area;
   }
 
   private JPanel buildHoldings() {
-
-    styleTable(holdingsTable);
-    holdingsTable.setDefaultRenderer(Object.class, new HoldingCellRenderer());
-    setColumnWidths(holdingsTable, 70, 120, 90, 90, 90, 115, 165);
+    TableStyle.apply(holdingsTable, 2, COLUMNS.length - 1, new HoldingCell());
+    setColumnWidths(holdingsTable, 98, 132, 66, 82, 82, 102, 166);
 
     TableRowSorter<DefaultTableModel> sorter = new TableRowSorter<>(holdingsModel);
     Comparator<Object> numericComparator = Comparator.comparingDouble(DashboardView::parseNumeric);
@@ -902,68 +1073,32 @@ public class DashboardView extends JPanel {
             }
           }
         });
-
-    JScrollPane scroll = new JScrollPane(holdingsTable);
-    scroll.setColumnHeaderView(holdingsTable.getTableHeader());
-    scroll.setBorder(BorderFactory.createLineBorder(AppStyle.CARD_BORDER));
-    scroll.getViewport().setBackground(Color.WHITE);
-
-    emptyHoldingsLabel.setFont(AppStyle.BASE);
-    emptyHoldingsLabel.setForeground(AppStyle.MUTED);
-    holdingsArea.setOpaque(false);
-    holdingsArea.add(scroll, TABLE_CARD);
-    holdingsArea.add(emptyHoldingsLabel, EMPTY_CARD);
-    holdingsArea.setPreferredSize(new Dimension(640, 7 * 30));
-    return holdingsArea;
+    return fillTableArea(holdingsArea, holdingsTable, emptyHoldingsLabel);
   }
 
-  /** Number columns are right-aligned: from Shares onwards, or from Shares in the history. */
-  private static int firstNumberColumn(JTable table) {
-    return table.getColumnCount() == HISTORY_COLUMNS.length ? 3 : 2;
-  }
-
-  private static void styleHeader(JTableHeader header, int firstNumberColumn) {
-    DefaultTableCellRenderer renderer = new DefaultTableCellRenderer();
-    renderer.setFont(AppStyle.SMALL_BOLD);
-    header.setDefaultRenderer(
-        (table, value, selected, focused, row, column) -> {
-          JLabel label =
-              (JLabel)
-                  renderer.getTableCellRendererComponent(table, value, false, false, row, column);
-          label.setFont(AppStyle.SMALL_BOLD);
-          label.setForeground(AppStyle.MUTED);
-          label.setBackground(AppStyle.TABLE_HEADER);
-          label.setOpaque(true);
-          label.setHorizontalAlignment(
-              column >= firstNumberColumn ? SwingConstants.RIGHT : SwingConstants.LEFT);
-          label.setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 12));
-          return label;
-        });
-    header.setPreferredSize(new Dimension(header.getPreferredSize().width, 32));
-  }
-
-  private static void addLabelledField(
-      JPanel panel,
-      GridBagConstraints c,
-      int column,
-      JLabel label,
-      JComponent field,
-      double weight) {
-    label.setLabelFor(field);
+  /** Puts a caption above its field. */
+  private static JPanel labelled(JLabel caption, JComponent field) {
+    caption.setLabelFor(field);
     AppStyle.styleField(field);
-    c.gridx = column;
-    c.weightx = weight;
-    c.gridy = 0;
-    c.insets = new Insets(0, 0, 4, 12);
-    panel.add(label, c);
-    c.gridy = 1;
-    c.insets = new Insets(0, 0, 0, 12);
-    panel.add(field, c);
+    JPanel block = new JPanel(new BorderLayout(0, 6));
+    block.setOpaque(false);
+    block.add(caption, BorderLayout.NORTH);
+    block.add(field, BorderLayout.CENTER);
+    return block;
+  }
+
+  /** Puts two fields side by side, each taking half the width. */
+  private static JPanel pair(JComponent left, JComponent right) {
+    JPanel row = new JPanel(new GridLayout(1, 2, 12, 0));
+    row.setOpaque(false);
+    row.add(left);
+    row.add(right);
+    return row;
   }
 
   private static JLabel legendItem(String text, Color colour) {
     JLabel label = new JLabel(text);
-    label.setFont(AppStyle.BASE);
+    label.setFont(AppStyle.SMALL);
     label.setForeground(AppStyle.TEXT);
     if (colour != null) {
       label.setIcon(new SwatchIcon(colour));
@@ -995,6 +1130,10 @@ public class DashboardView extends JPanel {
     deleteButton.setName("dashboardDeleteButton");
     holdingsTab.setName("dashboardHoldingsTab");
     historyTab.setName("dashboardHistoryTab");
+    rangeBox.setName("dashboardRange");
+    valueChart.setName("dashboardValueChart");
+    chartNote.setName("dashboardChartNote");
+    estimateLabel.setName("dashboardEstimate");
   }
 
   private static void onEdt(Runnable update) {
@@ -1005,112 +1144,76 @@ public class DashboardView extends JPanel {
     }
   }
 
-  /** Striped rows, numbers right-aligned, and a coloured dot beside each asset class. */
-  private static final class HoldingCellRenderer extends DefaultTableCellRenderer {
+  /** A letter icon beside each ticker, a swatch beside each asset class, and gain badges. */
+  private static final class HoldingCell extends TableStyle.Cell {
     @Override
     public Component getTableCellRendererComponent(
         JTable table, Object value, boolean selected, boolean focused, int row, int column) {
-      JLabel cell =
-          (JLabel) super.getTableCellRendererComponent(table, value, selected, false, row, column);
-      cell.setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 12));
-      cell.setFont(column == 0 ? AppStyle.BASE.deriveFont(Font.BOLD) : AppStyle.BASE);
-      cell.setHorizontalAlignment(column >= 2 ? SwingConstants.RIGHT : SwingConstants.LEFT);
-      cell.setIcon(column == 1 ? new SwatchIcon(AppStyle.colourFor(String.valueOf(value))) : null);
-      cell.setIconTextGap(8);
-      if (!selected) {
-        cell.setBackground(row % 2 == 0 ? Color.WHITE : AppStyle.TABLE_STRIPE);
-        cell.setForeground(
-            column == GAIN_COLUMN ? gainColour(String.valueOf(value)) : AppStyle.TEXT);
+      super.getTableCellRendererComponent(table, value, selected, focused, row, column);
+      String text = String.valueOf(value);
+      if (column == 0) {
+        setFont(AppStyle.BASE_BOLD);
+        setIcon(TableStyle.tickerIcon(text, String.valueOf(table.getValueAt(row, 1))));
+      } else if (column == 1) {
+        setIcon(new SwatchIcon(AppStyle.colourFor(text)));
+      } else if (column == GAIN_COLUMN) {
+        showBadge(gainColour(text), gainBackground(text));
       }
-      return cell;
+      return this;
     }
   }
 
-  /**
-   * The page inside the scroll pane: as wide as the window, and as tall as the window unless the
-   * content needs more room, in which case it scrolls.
-   */
-  private static final class ScrollableContent extends JPanel implements Scrollable {
-    ScrollableContent() {
+  /** Shows money in as a green badge and money out as a red one. */
+  private static final class HistoryCell extends TableStyle.Cell {
+    @Override
+    public Component getTableCellRendererComponent(
+        JTable table, Object value, boolean selected, boolean focused, int row, int column) {
+      super.getTableCellRendererComponent(table, value, selected, focused, row, column);
+      if (column == 1) {
+        boolean out = "SELL".equals(value) || "WITHDRAW".equals(value);
+        showBadge(
+            out ? AppStyle.ERROR_TEXT : AppStyle.SUCCESS_TEXT,
+            out ? AppStyle.ERROR_BACKGROUND : AppStyle.SUCCESS_BACKGROUND);
+      } else if (column == 2) {
+        setFont(AppStyle.BASE_BOLD);
+      }
+      return this;
+    }
+  }
+
+  /** Takes the height of the card being shown, not of the tallest one. */
+  private static final class CurrentCardPanel extends JPanel {
+    CurrentCardPanel(CardLayout cards) {
+      super(cards);
+    }
+
+    @Override
+    public Dimension getPreferredSize() {
+      for (Component card : getComponents()) {
+        if (card.isVisible()) {
+          return card.getPreferredSize();
+        }
+      }
+      return super.getPreferredSize();
+    }
+  }
+
+  /** Asks for no width of its own, so the layout decides it, but keeps its content's height. */
+  private static final class FlexibleWidth extends JPanel {
+    FlexibleWidth(JComponent content) {
       super(new BorderLayout());
       setOpaque(false);
+      add(content, BorderLayout.CENTER);
     }
 
     @Override
-    public Dimension getPreferredScrollableViewportSize() {
+    public Dimension getPreferredSize() {
+      return new Dimension(1, super.getPreferredSize().height);
+    }
+
+    @Override
+    public Dimension getMinimumSize() {
       return getPreferredSize();
-    }
-
-    @Override
-    public int getScrollableUnitIncrement(Rectangle visible, int orientation, int direction) {
-      return 16;
-    }
-
-    @Override
-    public int getScrollableBlockIncrement(Rectangle visible, int orientation, int direction) {
-      return visible.height - 32;
-    }
-
-    @Override
-    public boolean getScrollableTracksViewportWidth() {
-      return true;
-    }
-
-    @Override
-    public boolean getScrollableTracksViewportHeight() {
-      return getParent() != null && getParent().getHeight() > getPreferredSize().height;
-    }
-  }
-
-  /** Striped rows, numbers right-aligned, and money in (green) or out (red). */
-  private static final class HistoryCellRenderer extends DefaultTableCellRenderer {
-    @Override
-    public Component getTableCellRendererComponent(
-        JTable table, Object value, boolean selected, boolean focused, int row, int column) {
-      JLabel cell =
-          (JLabel) super.getTableCellRendererComponent(table, value, selected, false, row, column);
-      cell.setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 12));
-      cell.setFont(column == 1 ? AppStyle.SMALL_BOLD : AppStyle.BASE);
-      cell.setHorizontalAlignment(column >= 3 ? SwingConstants.RIGHT : SwingConstants.LEFT);
-      if (!selected) {
-        cell.setBackground(row % 2 == 0 ? Color.WHITE : AppStyle.TABLE_STRIPE);
-        Color text = AppStyle.TEXT;
-        if (column == 1) {
-          boolean out = "SELL".equals(value) || "WITHDRAW".equals(value);
-          text = out ? AppStyle.ERROR_TEXT : AppStyle.SUCCESS_TEXT;
-        }
-        cell.setForeground(text);
-      }
-      return cell;
-    }
-  }
-
-  /** A small rounded colour square, used in the legend and the table. */
-  private static final class SwatchIcon implements Icon {
-    private static final int SIZE = 10;
-    private final Color colour;
-
-    SwatchIcon(Color colour) {
-      this.colour = colour;
-    }
-
-    @Override
-    public void paintIcon(Component c, Graphics g, int x, int y) {
-      Graphics2D g2 = (Graphics2D) g.create();
-      g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-      g2.setColor(colour);
-      g2.fillRoundRect(x, y, SIZE, SIZE, 4, 4);
-      g2.dispose();
-    }
-
-    @Override
-    public int getIconWidth() {
-      return SIZE;
-    }
-
-    @Override
-    public int getIconHeight() {
-      return SIZE;
     }
   }
 }

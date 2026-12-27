@@ -21,16 +21,15 @@ import interface_adapter.account.LogoutPresenter;
 import interface_adapter.account.SignupController;
 import interface_adapter.account.SignupPresenter;
 import interface_adapter.account.SignupViewModel;
-import java.awt.BorderLayout;
 import java.awt.Dimension;
-import java.awt.Font;
+import java.awt.GraphicsEnvironment;
+import java.awt.Rectangle;
 import java.awt.event.KeyEvent;
 import java.io.IOException;
 import java.nio.file.Path;
 import javax.swing.JFrame;
 import javax.swing.JTabbedPane;
 import javax.swing.SwingUtilities;
-import javax.swing.UIManager;
 import use_case.InflationDataGateway;
 import use_case.PortfolioRepository;
 import use_case.UserRepository;
@@ -48,7 +47,8 @@ import view.account.AccountViewManager;
 import view.account.LoggedInView;
 import view.account.LoginView;
 import view.account.SignupView;
-import view.common.AppStyle;
+import view.common.AppTheme;
+import view.common.NavIcon;
 import view.dashboard.DashboardView;
 import view.performance.PerformanceView;
 import view.rebalance.RebalanceView;
@@ -70,8 +70,7 @@ public final class AccountApp {
    * event thread.
    */
   public static void main(String[] args) throws IOException {
-    // Plain (not bold) text in Java's default look, matching every screen.
-    UIManager.put("swing.boldMetal", Boolean.FALSE);
+    AppTheme.install();
     boolean demo = java.util.Arrays.asList(args).contains("--demo");
     DatabaseConnection database =
         new DatabaseConnection(demo ? Path.of("portfolio_tracker_demo.db") : DATABASE_FILE);
@@ -111,8 +110,11 @@ public final class AccountApp {
           window.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
           window.setContentPane(screens);
           window.pack();
-          window.setMinimumSize(new Dimension(880, 700));
-          window.setSize(new Dimension(1020, 820));
+          window.setMinimumSize(new Dimension(1080, 680));
+          // Fits smaller laptop screens too.
+          Rectangle screen =
+              GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+          window.setSize(Math.min(1360, screen.width), Math.min(880, screen.height));
           window.setLocationRelativeTo(null);
           window.setVisible(true);
         });
@@ -220,7 +222,8 @@ public final class AccountApp {
     // One shared portfolio store for every feature: purchases in Dashboard or Stock Lookup
     // are immediately visible in Dashboard, Performance, and Rebalance.
     DashboardView dashboardView =
-        DashboardApp.createView(portfolios, dashboardData, loggedInViewModel);
+        DashboardApp.createView(
+            portfolios, dashboardData, performanceData::getPriceHistory, loggedInViewModel);
     final StockLookupView stockLookupView =
         StockLookupApp.createView(
             lookupData, dashboardData, portfolios, loggedInViewModel, dashboardView::refresh);
@@ -236,8 +239,6 @@ public final class AccountApp {
 
     JTabbedPane features = new JTabbedPane();
     features.setName("featureTabs");
-    features.setFont(AppStyle.BASE.deriveFont(Font.BOLD));
-    features.setBackground(AppStyle.PAGE);
     features.addTab("Dashboard", null, dashboardView, "View holdings, total value, and add trades");
     features.addTab(
         "Stock Lookup", null, stockLookupView, "Look up quotes, price history, and record buys");
@@ -267,7 +268,8 @@ public final class AccountApp {
                     features.setSelectedIndex(0);
                   }
                 }));
-    loggedInView.add(features, BorderLayout.CENTER);
+    loggedInView.showFeatures(
+        features, NavIcon.DASHBOARD, NavIcon.LOOKUP, NavIcon.PERFORMANCE, NavIcon.REBALANCE);
 
     screens.addScreen(signupView.getViewName(), signupView);
     screens.addScreen(loginView.getViewName(), loginView);
