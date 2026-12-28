@@ -12,6 +12,8 @@ import interface_adapter.dashboard.TransactionTableRow;
 import interface_adapter.dashboard.ValueHistoryController;
 import interface_adapter.dashboard.ValueHistoryState;
 import interface_adapter.dashboard.ValueHistoryViewModel;
+import interface_adapter.trade_import.TradeImportController;
+import interface_adapter.trade_import.TradeImportViewModel;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Color;
@@ -107,7 +109,7 @@ public class DashboardView extends JPanel {
 
   private static final Pattern FIRST_NUMBER = Pattern.compile("-?[0-9][0-9,]*(\\.[0-9]+)?");
   private static final String NO_HOLDINGS =
-      "No holdings yet. Add your first transaction on the right.";
+      "No holdings yet. Add your first transaction on the right, or import your trades.";
   private static final String LOGGED_OUT = "Log in to see your portfolio.";
 
   private final AddTransactionController addTransactionController;
@@ -124,6 +126,8 @@ public class DashboardView extends JPanel {
 
   private final JLabel userLabel = new JLabel(" ");
   private final JButton refreshButton = new StyledButton("Refresh prices", false);
+  private final JButton importButton = new StyledButton("Import trades", false);
+  private final TradeImportPanel importPanel;
 
   private final JLabel totalLabel = new JLabel("-");
   private final JLabel holdingsCountLabel = new JLabel(" ");
@@ -209,6 +213,9 @@ public class DashboardView extends JPanel {
   /** What was added or deleted, shown as a confirmation once the result arrives. */
   private String pendingSuccess = "";
 
+  /** Says what was imported, until the user does something else. */
+  private String importNotice = "";
+
   private boolean refreshQueued;
   private boolean chartQueued;
 
@@ -219,8 +226,10 @@ public class DashboardView extends JPanel {
    * @param loadDashboardController starts the "load dashboard" use case
    * @param deleteTransactionController starts the "delete a transaction" use case
    * @param valueHistoryController starts the "portfolio value over time" use case
+   * @param tradeImportController starts the "import trades from a file" use case
    * @param dashboardViewModel holds what this screen displays
    * @param valueHistoryViewModel holds what the value chart displays
+   * @param tradeImportViewModel holds what the import window displays
    * @param loggedInViewModel says who is logged in
    */
   public DashboardView(
@@ -228,8 +237,10 @@ public class DashboardView extends JPanel {
       LoadDashboardController loadDashboardController,
       DeleteTransactionController deleteTransactionController,
       ValueHistoryController valueHistoryController,
+      TradeImportController tradeImportController,
       DashboardViewModel dashboardViewModel,
       ValueHistoryViewModel valueHistoryViewModel,
+      TradeImportViewModel tradeImportViewModel,
       LoggedInViewModel loggedInViewModel) {
     super(new BorderLayout());
     this.addTransactionController = addTransactionController;
@@ -240,6 +251,9 @@ public class DashboardView extends JPanel {
     this.loggedInViewModel = loggedInViewModel;
     marketTask = new SessionTask(loggedInViewModel);
     chartTask = new SessionTask(loggedInViewModel);
+    importPanel =
+        new TradeImportPanel(
+            tradeImportController, tradeImportViewModel, loggedInViewModel, this::tradesImported);
 
     setBackground(AppStyle.PAGE);
     setBorder(BorderFactory.createEmptyBorder(20, 24, 24, 24 - PagePanel.GUTTER));
@@ -255,7 +269,11 @@ public class DashboardView extends JPanel {
     c.insets = new Insets(0, 0, 16, PagePanel.GUTTER);
     top.add(
         new PageHeader(
-            "Dashboard", "Your holdings, trades and cash in one place", userLabel, refreshButton),
+            "Dashboard",
+            "Your holdings, trades and cash in one place",
+            userLabel,
+            importButton,
+            refreshButton),
         c);
     messageLabel.setVisible(false);
     top.add(messageLabel, c);
@@ -263,7 +281,12 @@ public class DashboardView extends JPanel {
     add(buildPage().inScrollPane(), BorderLayout.CENTER);
 
     addButton.addActionListener(e -> submitTransaction());
-    refreshButton.addActionListener(e -> loadDashboard());
+    refreshButton.addActionListener(
+        e -> {
+          importNotice = "";
+          loadDashboard();
+        });
+    importButton.addActionListener(e -> importPanel.open(this));
     deleteButton.addActionListener(e -> deleteSelectedTransaction());
     holdingsTab.addActionListener(e -> showTable(false));
     historyTab.addActionListener(e -> showTable(true));
@@ -320,6 +343,7 @@ public class DashboardView extends JPanel {
   public void enableBackgroundMarketData() {
     marketTask.enableBackground();
     chartTask.enableBackground();
+    importPanel.enableBackground();
   }
 
   /** Reloads the signed-in user's portfolio dashboard from the shared repository. */
@@ -327,6 +351,7 @@ public class DashboardView extends JPanel {
     onEdt(
         () -> {
           if (loggedInViewModel.getState().isLoggedIn()) {
+            importNotice = "";
             loadDashboard();
           }
         });
@@ -370,7 +395,7 @@ public class DashboardView extends JPanel {
       showError("Date must look like 2026-11-29 (year-month-day).");
       return;
     }
-    String ticker = tickerField.getText();
+    final String ticker = tickerField.getText();
     int sideIndex = typeBox.getSelectedIndex();
     if (sideIndex < 0) {
       showError("Select a transaction type.");
@@ -378,8 +403,9 @@ public class DashboardView extends JPanel {
     }
     // A deposit is recorded as buying cash and a withdrawal as selling it.
     String type = TRADE_SIDES[sideIndex];
-    String assetType = ASSET_TYPE_NAMES[Math.max(assetTypeBox.getSelectedIndex(), 0)];
+    final String assetType = ASSET_TYPE_NAMES[Math.max(assetTypeBox.getSelectedIndex(), 0)];
     waitingForAdd = true;
+    importNotice = "";
     pendingSuccess =
         cash
             ? String.format(
@@ -427,6 +453,7 @@ public class DashboardView extends JPanel {
       return;
     }
     waitingForDelete = true;
+    importNotice = "";
     pendingSuccess = "Deleted " + description + ".";
     runMarketTask(() -> deleteTransactionController.execute(username, id));
   }
@@ -456,6 +483,12 @@ public class DashboardView extends JPanel {
     } catch (NumberFormatException e) {
       return null;
     }
+  }
+
+  /** Shows the portfolio again once the import window has added trades to it. */
+  private void tradesImported(String notice) {
+    importNotice = notice;
+    loadDashboard();
   }
 
   /** Asks the controller to show the logged-in user's current dashboard. */
@@ -556,6 +589,7 @@ public class DashboardView extends JPanel {
   private void sessionChanged(LoggedInState session) {
     waitingForAdd = false;
     waitingForDelete = false;
+    importNotice = "";
     showTable(false);
     refreshQueued = false;
     chartQueued = false;
@@ -564,6 +598,7 @@ public class DashboardView extends JPanel {
     dashboardViewModel.setState(new DashboardState());
     if (session.isLoggedIn()) {
       userLabel.setText("Signed in as " + session.getUsername());
+      importButton.setEnabled(true);
       resetForm();
       loadDashboard();
     } else {
@@ -579,9 +614,14 @@ public class DashboardView extends JPanel {
     if (!state.getError().isEmpty()) {
       showError(state.getError());
     } else if (!state.getWarning().isEmpty()) {
-      showBanner(state.getWarning(), AppStyle.WARNING_TEXT, AppStyle.WARNING_BACKGROUND);
+      showBanner(
+          (importNotice + " " + state.getWarning()).trim(),
+          AppStyle.WARNING_TEXT,
+          AppStyle.WARNING_BACKGROUND);
     } else if (actionSucceeded) {
       showBanner(pendingSuccess, AppStyle.SUCCESS_TEXT, AppStyle.SUCCESS_BACKGROUND);
+    } else if (!importNotice.isEmpty()) {
+      showBanner(importNotice, AppStyle.SUCCESS_TEXT, AppStyle.SUCCESS_BACKGROUND);
     } else {
       hideBanner();
     }
@@ -705,6 +745,7 @@ public class DashboardView extends JPanel {
     totalLabel.setText("-");
     holdingsCountLabel.setText(" ");
     showTotalGain("");
+    importButton.setEnabled(false);
     historyModel.setRowCount(0);
     historyIds.clear();
     historyTab.setText("History");
@@ -968,6 +1009,7 @@ public class DashboardView extends JPanel {
     quantityField.setToolTipText("Number of shares, e.g. 10 or 2.5");
     priceField.setToolTipText("Execution price per share, e.g. 150.00");
     dateField.setToolTipText("Trade date in YYYY-MM-DD format");
+    importButton.setToolTipText("Add many trades at once from a CSV file");
     refreshButton.setToolTipText("Fetch the latest market prices for your holdings");
 
     JPanel fields = new JPanel(new GridBagLayout());
@@ -1118,6 +1160,7 @@ public class DashboardView extends JPanel {
     dateField.setName("dashboardDate");
     addButton.setName("dashboardAddButton");
     refreshButton.setName("dashboardRefreshButton");
+    importButton.setName("dashboardImportButton");
     messageLabel.setName("dashboardMessage");
     totalLabel.setName("dashboardTotal");
     holdingsCountLabel.setName("dashboardHoldingsCount");

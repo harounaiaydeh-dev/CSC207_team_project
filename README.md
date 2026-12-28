@@ -46,7 +46,7 @@ The MVP is the minimal set below. Anything else is a stretch goal and is only st
 
 ### Stretch goals (in priority order)
 1. Simple and compound interest profit calculator (small, standalone interactor)
-2. Brokerage CSV import
+2. Brokerage CSV import (done: see [Import trades from a CSV file](#import-trades-from-a-csv-file))
 3. Realized gains (average cost and unrealized gain/loss are already shown)
 4. Time-weighted return and XIRR
 5. Risk analytics (volatility, max drawdown, Sharpe)
@@ -95,11 +95,12 @@ src/main/java/
   use_case/            interfaces: PortfolioRepository,
                        UserRepository, InflationDataGateway
     account/  dashboard/  stock_lookup/
-    performance/  rebalance/
+    performance/  rebalance/  trade_import/
   interface_adapter/   ViewModel (shared)
     account/  dashboard/  stock_lookup/
-    performance/  rebalance/
+    performance/  rebalance/  trade_import/
   data_access/         AlphaVantageStockDataAccess,
+                       CsvTradeFileReader,
                        FallbackStockDataAccess,
                        DatabaseConnection, Database*,
                        FilePortfolioRepository,
@@ -169,6 +170,34 @@ Stock Lookup derives the last close from the daily series. SQLite observations a
 The standard allowance and educational access options are described on [Alpha Vantage's support page](https://www.alphavantage.co/support/). The app pauses provider requests for a minute after temporary throttling, uses the HTTP retry interval when supplied in seconds, and waits up to 24 hours after an explicit daily quota message. These are retry intervals, independent of the provider's quota reset schedule.
 
 The app keeps price series separate by source. Returns use the provider's Close series and omit dividends. Yahoo Finance's Close can reflect splits, so avoid using an imported Yahoo series to value trades spanning a split unless your recorded trade quantities and prices are on the same split basis. Toronto aliases such as `XIU.TO` are normalized to `XIU.TRT`. Portfolio calculations block mixed quote markets and do not convert currencies. Benchmark returns are in each benchmark's native currency, and the default CPI is U.S. CPI. A comparison is unavailable when the saved series has insufficient endpoint coverage or a gap of more than ten days. Exchange holidays and weekly observations may leave short gaps.
+
+#### Import trades from a CSV file
+
+On the Dashboard, press **Import trades** and choose a CSV file. The app shows a preview of every trade, and saves nothing until you press the import button. It then saves all the ready trades together, or none of them if something fails. [`docs/example-trades.csv`](docs/example-trades.csv) is a file you can try.
+
+```csv
+Date,Type,Ticker,Quantity,Price
+2026-01-15,DEPOSIT,,5000,
+2026-01-20,BUY,AAPL,10,185.50
+2026-03-02,SELL,AAPL,4,201.25
+```
+
+| Column | What to write |
+|---|---|
+| Date | Year-month-day, such as `2026-01-20`. Other orders are refused because `03/04/2026` could be March or April. |
+| Type | `BUY`, `SELL`, `DEPOSIT` or `WITHDRAW` |
+| Ticker | The stock or fund. Leave it blank for a deposit or withdrawal. |
+| Quantity | The number of shares, or the dollar amount for a deposit or withdrawal |
+| Price | The price per share. Leave it blank for a deposit or withdrawal. |
+| Asset class | Optional: `STOCK`, `BOND` or `COMMODITY`. Without it, the app detects the asset class. |
+
+The columns can be in any order and other columns are ignored. Common alternatives such as `Symbol`, `Shares`, `Action` and `Trade Date` also work as headings, and lines above the headings are skipped. A file can hold up to 2,000 trades.
+
+- Trades follow the same rules as the form, so an unknown ticker, a future date, or selling more than you owned on that date is marked **Needs fixing** and left out.
+- A trade already in your portfolio is marked **Skipped**, so importing the same file twice does not double anything.
+- Buying and selling do not change your cash balance, the same as in the form.
+- Dividends, fees and stock splits are not supported.
+- Each ticker you do not already own can use one of your daily Alpha Vantage requests, unless its prices are already saved.
 
 #### Import authorized historical observations
 

@@ -1,5 +1,6 @@
 package app;
 
+import data_access.CsvTradeFileReader;
 import data_access.DemoStockDataAccess;
 import data_access.FilePortfolioRepository;
 import interface_adapter.account.LoggedInState;
@@ -12,8 +13,12 @@ import interface_adapter.dashboard.LoadDashboardController;
 import interface_adapter.dashboard.ValueHistoryController;
 import interface_adapter.dashboard.ValueHistoryPresenter;
 import interface_adapter.dashboard.ValueHistoryViewModel;
+import interface_adapter.trade_import.TradeImportController;
+import interface_adapter.trade_import.TradeImportPresenter;
+import interface_adapter.trade_import.TradeImportViewModel;
 import java.awt.Dimension;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.util.List;
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
@@ -24,6 +29,7 @@ import use_case.dashboard.DeleteTransactionInteractor;
 import use_case.dashboard.LoadDashboardInteractor;
 import use_case.dashboard.ValueHistoryDataAccessInterface;
 import use_case.dashboard.ValueHistoryInteractor;
+import use_case.trade_import.TradeImportInteractor;
 import view.common.AppTheme;
 import view.dashboard.DashboardView;
 
@@ -112,13 +118,24 @@ public final class DashboardApp {
         new ValueHistoryController(
             new ValueHistoryInteractor(
                 portfolios, priceHistory, new ValueHistoryPresenter(historyViewModel)));
+    TradeImportViewModel importViewModel = new TradeImportViewModel();
+    TradeImportController importController =
+        new TradeImportController(
+            new TradeImportInteractor(
+                portfolios,
+                stockData,
+                new CsvTradeFileReader(),
+                new TradeImportPresenter(importViewModel),
+                Clock.systemDefaultZone()));
     return new DashboardView(
         addController,
         loadController,
         deleteController,
         historyController,
+        importController,
         viewModel,
         historyViewModel,
+        importViewModel,
         session);
   }
 }
