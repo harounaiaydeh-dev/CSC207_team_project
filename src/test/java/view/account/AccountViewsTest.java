@@ -79,18 +79,19 @@ class AccountViewsTest {
   }
 
   @Test
-  void loggedInScreenHasAllFourFeatureTabsForTheSameUser() throws Exception {
+  void loggedInScreenHasEveryFeatureTabForTheSameUser() throws Exception {
     click("toSignupButton");
     type("signupUsername", "alice");
     type("signupPassword", "secret123");
     click("signupButton");
 
     JTabbedPane tabs = onEdt(() -> (JTabbedPane) find("featureTabs"));
-    assertEquals(4, onEdt(tabs::getTabCount));
+    assertEquals(5, onEdt(tabs::getTabCount));
     assertEquals("Dashboard", onEdt(() -> tabs.getTitleAt(0)));
     assertEquals("Stock Lookup", onEdt(() -> tabs.getTitleAt(1)));
     assertEquals("Performance", onEdt(() -> tabs.getTitleAt(2)));
     assertEquals("Rebalance", onEdt(() -> tabs.getTitleAt(3)));
+    assertEquals("Risk", onEdt(() -> tabs.getTitleAt(4)));
     assertEquals("Signed in as alice", text("dashboardUser"));
     assertEquals("Signed in as alice", text("lookupUser"));
     assertEquals("Signed in as alice", text("performanceUser"));

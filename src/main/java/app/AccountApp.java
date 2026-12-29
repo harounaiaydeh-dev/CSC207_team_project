@@ -52,6 +52,7 @@ import view.common.NavIcon;
 import view.dashboard.DashboardView;
 import view.performance.PerformanceView;
 import view.rebalance.RebalanceView;
+import view.risk.RiskView;
 
 /**
  * Starts the integrated Portfolio Tracker &amp; Rebalancer application, wiring UC1 (Account &amp;
@@ -121,7 +122,7 @@ public final class AccountApp {
   }
 
   /**
-   * Wires the sign-up, log-in and log-out flows and all four feature tabs with in-memory portfolios
+   * Wires the sign-up, log-in and log-out flows and all the feature tabs with in-memory portfolios
    * and offline demo fallback data.
    *
    * @param users where accounts are loaded and saved
@@ -144,8 +145,8 @@ public final class AccountApp {
   }
 
   /**
-   * Builds the login flow and wires all four feature screens (Dashboard, Stock Lookup, Performance,
-   * Rebalance) to the shared session and repositories.
+   * Builds the login flow and wires all the feature screens (Dashboard, Stock Lookup, Performance,
+   * Rebalance, Risk) to the shared session and repositories.
    *
    * @param users where user accounts are stored
    * @param hasher hashes and verifies passwords
@@ -231,10 +232,12 @@ public final class AccountApp {
         PerformanceApp.createView(portfolios, performanceData, inflationData, loggedInViewModel);
     RebalanceView rebalanceView =
         RebalanceApp.createView(portfolios, rebalanceData, loggedInViewModel);
+    RiskView riskView = RiskApp.createView(portfolios, performanceData, loggedInViewModel);
     if (backgroundMarketData) {
       dashboardView.enableBackgroundMarketData();
       performanceView.enableBackgroundMarketData();
       rebalanceView.enableBackgroundMarketData();
+      riskView.enableBackgroundMarketData();
     }
 
     JTabbedPane features = new JTabbedPane();
@@ -249,10 +252,12 @@ public final class AccountApp {
         "Compare portfolio returns against a benchmark and inflation");
     features.addTab(
         "Rebalance", null, rebalanceView, "Plan trades to match your target asset allocation");
+    features.addTab("Risk", null, riskView, "See how much your portfolio swings, and why");
     features.setMnemonicAt(0, KeyEvent.VK_1);
     features.setMnemonicAt(1, KeyEvent.VK_2);
     features.setMnemonicAt(2, KeyEvent.VK_3);
     features.setMnemonicAt(3, KeyEvent.VK_4);
+    features.setMnemonicAt(4, KeyEvent.VK_5);
     features.addChangeListener(
         e -> {
           if (features.getSelectedComponent() == dashboardView) {
@@ -269,7 +274,12 @@ public final class AccountApp {
                   }
                 }));
     loggedInView.showFeatures(
-        features, NavIcon.DASHBOARD, NavIcon.LOOKUP, NavIcon.PERFORMANCE, NavIcon.REBALANCE);
+        features,
+        NavIcon.DASHBOARD,
+        NavIcon.LOOKUP,
+        NavIcon.PERFORMANCE,
+        NavIcon.REBALANCE,
+        NavIcon.RISK);
 
     screens.addScreen(signupView.getViewName(), signupView);
     screens.addScreen(loginView.getViewName(), loginView);

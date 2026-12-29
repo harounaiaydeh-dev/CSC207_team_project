@@ -49,7 +49,7 @@ The MVP is the minimal set below. Anything else is a stretch goal and is only st
 2. Brokerage CSV import (done: see [Import trades from a CSV file](#import-trades-from-a-csv-file))
 3. Realized gains (average cost and unrealized gain/loss are already shown)
 4. Time-weighted return and XIRR
-5. Risk analytics (volatility, max drawdown, Sharpe)
+5. Risk analytics (done: see [Risk analytics](#risk-analytics))
 
 ## Core Entities
 
@@ -95,10 +95,12 @@ src/main/java/
   use_case/            interfaces: PortfolioRepository,
                        UserRepository, InflationDataGateway
     account/  dashboard/  stock_lookup/
-    performance/  rebalance/  trade_import/
+    performance/  rebalance/  risk/
+    trade_import/
   interface_adapter/   ViewModel (shared)
     account/  dashboard/  stock_lookup/
-    performance/  rebalance/  trade_import/
+    performance/  rebalance/  risk/
+    trade_import/
   data_access/         AlphaVantageStockDataAccess,
                        CsvTradeFileReader,
                        FallbackStockDataAccess,
@@ -112,7 +114,7 @@ src/main/java/
     common/            AppTheme and AppStyle (colours, fonts),
                        SideBar, PageHeader, CardPanel,
                        TableStyle, SegmentedBox, ...
-    account/  dashboard/  performance/  rebalance/
+    account/  dashboard/  performance/  rebalance/  risk/
   app/                 Main (entry point), wiring
 src/main/resources/
   fonts/               Inter (SIL Open Font License)
@@ -170,6 +172,25 @@ Stock Lookup derives the last close from the daily series. SQLite observations a
 The standard allowance and educational access options are described on [Alpha Vantage's support page](https://www.alphavantage.co/support/). The app pauses provider requests for a minute after temporary throttling, uses the HTTP retry interval when supplied in seconds, and waits up to 24 hours after an explicit daily quota message. These are retry intervals, independent of the provider's quota reset schedule.
 
 The app keeps price series separate by source. Returns use the provider's Close series and omit dividends. Yahoo Finance's Close can reflect splits, so avoid using an imported Yahoo series to value trades spanning a split unless your recorded trade quantities and prices are on the same split basis. Toronto aliases such as `XIU.TO` are normalized to `XIU.TRT`. Portfolio calculations block mixed quote markets and do not convert currencies. Benchmark returns are in each benchmark's native currency, and the default CPI is U.S. CPI. A comparison is unavailable when the saved series has insufficient endpoint coverage or a gap of more than ten days. Exchange holidays and weekly observations may leave short gaps.
+
+#### Risk analytics
+
+The **Risk** screen measures how bumpy the ride has been, next to a market index.
+
+| Measure | What it tells you | How it is calculated |
+|---|---|---|
+| Volatility | How much the portfolio typically swings in a year | Sample standard deviation of its returns × √(returns per year) |
+| Maximum drawdown | The worst drop from a high point to the low point after it | Lowest value of (value ÷ highest value so far) − 1 |
+| Sharpe ratio | How much return each unit of risk earned | (Average return − risk-free rate) ÷ standard deviation, scaled to a year |
+| Beta | How strongly the portfolio moves with the market | Covariance with the index ÷ variance of the index |
+| Correlation | Which holdings move together, from −1 to 1 | Pearson correlation of the price changes of your eight largest holdings |
+
+- **Deposits are not gains.** Returns are time-weighted: shares you already held get the full change in price, and new shares only count from the price you paid. This is why the return here can differ from the simple return on the Performance screen.
+- **Prices must line up.** The portfolio is only valued on dates when every holding has a price. If any series is weekly, all of them are read weekly. Three months normally uses daily prices, and longer ranges can use weekly ones, which miss drops within a week.
+- **Cash counts** as a holding that never changes in value, so it lowers volatility.
+- **The risk-free rate** is what safe savings earn. It starts at 3%, so change it to match a current Treasury bill.
+- Prices are not adjusted for splits and leave out dividends. The screen points out price jumps that look like a split, holdings without prices, and results based on few prices.
+- In demo mode the prices are smooth made-up curves, so the risk looks unrealistically low.
 
 #### Import trades from a CSV file
 

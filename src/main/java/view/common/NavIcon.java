@@ -54,6 +54,21 @@ public enum NavIcon {
       g.drawLine(11, 14, 18, 14);
       g.drawOval(5, 11, 6, 6);
     }
+  },
+  /** A shield. */
+  RISK {
+    @Override
+    void draw(Graphics2D g) {
+      Path2D shield = new Path2D.Double();
+      shield.moveTo(10, 2);
+      shield.lineTo(17, 4.5);
+      shield.lineTo(17, 9.5);
+      shield.curveTo(17, 14, 14, 16.8, 10, 18.2);
+      shield.curveTo(6, 16.8, 3, 14, 3, 9.5);
+      shield.lineTo(3, 4.5);
+      shield.closePath();
+      g.draw(shield);
+    }
   };
 
   private static final int SIZE = 20;
