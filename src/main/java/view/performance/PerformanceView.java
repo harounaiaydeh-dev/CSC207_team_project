@@ -387,6 +387,8 @@ public class PerformanceView extends JPanel {
     chartHeader.add(chartTitle, BorderLayout.WEST);
     dateRangeLabel.setFont(AppStyle.SMALL);
     dateRangeLabel.setForeground(AppStyle.MUTED);
+    // Text can come out slightly wider than measured on high-resolution screens.
+    dateRangeLabel.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 8));
     chartHeader.add(dateRangeLabel, BorderLayout.EAST);
     chartCard.add(chartHeader, BorderLayout.NORTH);
     chartCard.add(chart, BorderLayout.CENTER);

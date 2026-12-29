@@ -36,6 +36,9 @@ import org.junit.jupiter.api.Test;
  * fields and clicking buttons. Uses demo prices (AAPL $190, BND $72), so no API requests are made.
  */
 class DashboardViewTest {
+  /** The date on which the demo price of AAPL is $190 and of BND is $72. */
+  private static final LocalDate PRICES_FROM = LocalDate.of(2026, 11, 20);
+
   private InMemoryPortfolioRepository portfolios;
   private LoggedInViewModel session;
   private DashboardView view;
@@ -44,7 +47,10 @@ class DashboardViewTest {
   void setUp() {
     portfolios = new InMemoryPortfolioRepository();
     session = new LoggedInViewModel();
-    view = onEdt(() -> DashboardApp.createView(portfolios, new DemoStockDataAccess(), session));
+    view =
+        onEdt(
+            () ->
+                DashboardApp.createView(portfolios, new DemoStockDataAccess(PRICES_FROM), session));
   }
 
   @Test

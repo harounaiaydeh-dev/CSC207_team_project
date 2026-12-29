@@ -138,7 +138,7 @@ class DrawdownChart extends JPanel {
       step = STEPS[i];
     }
     // Leaves room under the lowest point for its label.
-    final double bottom = Math.floor(lowestValue * 1.15 / step) * step;
+    final double bottom = Math.floor(lowestValue * 1.18 / step) * step;
 
     int right = getWidth() - RIGHT;
     for (int i = 0; i * step <= -bottom + step / 2; i++) {
@@ -198,9 +198,15 @@ class DrawdownChart extends JPanel {
     g2.setFont(AppStyle.SMALL_BOLD);
     int width = g2.getFontMetrics().stringWidth(label);
     // Under the point, because the line only ever goes up from here.
-    int labelX = Math.max(LEFT, Math.min(x - width / 2, getWidth() - RIGHT - width));
+    int labelX = Math.max(LEFT, Math.min(x - width / 2, getWidth() - RIGHT - 7 - width));
+    // The index's line can pass behind the label, so it is drawn as a tag in front of it.
+    g2.setColor(AppStyle.RAISED);
+    g2.fillRoundRect(labelX - 7, y + 10, width + 14, 20, 8, 8);
+    g2.setStroke(new BasicStroke(1f));
+    g2.setColor(AppStyle.FIELD_BORDER);
+    g2.drawRoundRect(labelX - 7, y + 10, width + 14, 20, 8, 8);
     g2.setColor(AppStyle.TEXT);
-    g2.drawString(label, labelX, y + 20);
+    g2.drawString(label, labelX, y + 24);
   }
 
   private void paintHover(Graphics2D g2, double bottom) {

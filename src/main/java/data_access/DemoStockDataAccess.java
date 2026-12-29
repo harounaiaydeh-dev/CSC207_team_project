@@ -13,6 +13,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Random;
 import use_case.dashboard.DashboardStockDataAccessInterface;
 import use_case.dashboard.PriceUnavailableException;
 import use_case.performance.PerformanceStockDataAccessInterface;
@@ -25,8 +26,10 @@ import use_case.stock_lookup.StockLookupDataAccessInterface;
  * during development and demos without using any Alpha Vantage requests. None of this is real
  * market data.
  *
- * <p>Each security's history follows a steady yearly trend plus a gentle wave, ending at today's
- * demo price. The same date always gives the same price, so results are repeatable.
+ * <p>Each security follows a yearly trend with realistic daily ups and downs. The ups and downs
+ * come from fixed random seeds, so a date always has the same price, whichever day the app runs.
+ * Stocks share the moves of one made-up market and bonds share the moves of one made-up interest
+ * rate, so they rise and fall together the way real ones do.
  *
  * <p>Because the use cases depend on interfaces, this class can be swapped with a real data source
  * in the app's wiring without changing any interactor.
@@ -36,11 +39,26 @@ public class DemoStockDataAccess
         DashboardStockDataAccessInterface,
         RebalanceStockDataAccessInterface,
         PerformanceStockDataAccessInterface {
-  private static final int DAYS_BETWEEN_POINTS = 7;
+  /** The daily moves start here. Prices before this date follow the trend alone. */
+  private static final LocalDate FIRST_MOVE = LocalDate.of(2000, 1, 3);
+
+  /** The date on which each security has the price listed in the constructor. */
+  private static final LocalDate LISTED_ON = LocalDate.of(2026, 11, 20);
+
+  private static final int TRADING_DAYS_PER_YEAR = 252;
+  private static final long MARKET_SEED = 207;
+  private static final long RATE_SEED = 2070;
+
+  /** How much of its distance from the trend a price keeps each day, so it never drifts far. */
+  private static final double PERSISTENCE = 0.988;
 
   private final Map<String, Security> securities = new HashMap<>();
-  private final Map<String, Double> prices = new HashMap<>();
-  private final Map<String, double[]> trends = new HashMap<>();
+  private final Map<String, Double> listedPrices = new HashMap<>();
+  private final Map<String, Double> yearlyGrowth = new HashMap<>();
+
+  /** How far each ticker is above or below its trend on each weekday, as a logarithm. */
+  private final Map<String, double[]> distances = new HashMap<>();
+
   private final Map<String, Double> peRatios = new HashMap<>();
   private final Map<String, String> benchmarkNames = new HashMap<>();
   private final LocalDate today;
@@ -54,22 +72,35 @@ public class DemoStockDataAccess
    * Creates the demo data source with a fixed "today", so tests get the same history every time
    * they run.
    *
-   * @param today the date whose price equals the current demo price
+   * @param today the last day of history, whose price is the current price
    */
   public DemoStockDataAccess(LocalDate today) {
     this.today = today;
-    // ticker, name, asset class, today's price, yearly growth, wave size, wave offset
-    add("AAPL", "Apple Inc.", AssetClass.STOCK, 190.00, 0.18, 0.05, 0.0);
-    add("MSFT", "Microsoft Corp.", AssetClass.STOCK, 420.00, 0.15, 0.04, 1.1);
-    add("GOOGL", "Alphabet Inc.", AssetClass.STOCK, 170.00, 0.12, 0.05, 2.3);
-    add("SPY", "SPDR S&P 500 ETF", AssetClass.STOCK, 600.00, 0.11, 0.03, 0.6);
-    add("BND", "Vanguard Total Bond Market ETF", AssetClass.BOND, 72.00, 0.03, 0.01, 3.4);
-    add("TLT", "iShares 20+ Year Treasury Bond ETF", AssetClass.BOND, 92.00, -0.02, 0.02, 4.0);
-    add("GLD", "SPDR Gold Shares", AssetClass.COMMODITY, 240.00, 0.20, 0.03, 1.7);
-    add("CASH", "Cash Reserve", AssetClass.CASH, 1.00, 0.00, 0.00, 0.0);
-    add("BIL", "SPDR Bloomberg 1-3 Month T-Bill ETF", AssetClass.CASH, 91.50, 0.04, 0.002, 0.5);
+    final double[] market = dailyMoves(MARKET_SEED);
+    final double[] rates = dailyMoves(RATE_SEED);
+    // ticker, name, asset class, listed price, yearly growth
+    add("AAPL", "Apple Inc.", AssetClass.STOCK, 190.00, 0.18);
+    add("MSFT", "Microsoft Corp.", AssetClass.STOCK, 420.00, 0.15);
+    add("GOOGL", "Alphabet Inc.", AssetClass.STOCK, 170.00, 0.12);
+    add("SPY", "SPDR S&P 500 ETF", AssetClass.STOCK, 600.00, 0.11);
+    add("BND", "Vanguard Total Bond Market ETF", AssetClass.BOND, 72.00, 0.03);
+    add("TLT", "iShares 20+ Year Treasury Bond ETF", AssetClass.BOND, 92.00, -0.02);
+    add("GLD", "SPDR Gold Shares", AssetClass.COMMODITY, 240.00, 0.20);
+    add("CASH", "Cash Reserve", AssetClass.CASH, 1.00, 0.00);
+    add("BIL", "SPDR Bloomberg 1-3 Month T-Bill ETF", AssetClass.CASH, 91.50, 0.04);
     // A Canadian index fund, used as a benchmark and lookup ticker.
-    add("XIU", "iShares S&P/TSX 60 Index ETF", AssetClass.STOCK, 38.00, 0.08, 0.025, 2.8);
+    add("XIU", "iShares S&P/TSX 60 Index ETF", AssetClass.STOCK, 38.00, 0.08);
+
+    // How much each one swings in a year because of the market, of interest rates, and by itself.
+    addMoves("AAPL", market, 0.18, rates, 0.00, 0.18);
+    addMoves("MSFT", market, 0.165, rates, 0.00, 0.14);
+    addMoves("GOOGL", market, 0.17, rates, 0.00, 0.21);
+    addMoves("SPY", market, 0.15, rates, 0.00, 0.00);
+    addMoves("XIU", market, 0.11, rates, 0.00, 0.07);
+    addMoves("BND", market, 0.005, rates, 0.05, 0.01);
+    addMoves("TLT", market, 0.01, rates, 0.13, 0.03);
+    addMoves("GLD", market, 0.02, rates, 0.05, 0.13);
+    addMoves("BIL", market, 0.00, rates, 0.00, 0.002);
 
     peRatios.put("AAPL", 28.5);
     peRatios.put("MSFT", 34.2);
@@ -81,27 +112,50 @@ public class DemoStockDataAccess
     benchmarkNames.put("XIU", "S&P/TSX 60");
   }
 
-  private void add(
-      String ticker,
-      String name,
-      AssetClass assetClass,
-      double price,
-      double yearlyGrowth,
-      double wave,
-      double waveOffset) {
+  private void add(String ticker, String name, AssetClass assetClass, double price, double growth) {
     securities.put(ticker, new Security(ticker, name, assetClass));
-    prices.put(ticker, price);
-    trends.put(ticker, new double[] {price, yearlyGrowth, wave, waveOffset});
+    listedPrices.put(ticker, price);
+    yearlyGrowth.put(ticker, growth);
+  }
+
+  /** Combines the shared moves with the ticker's own, and adds them up day by day. */
+  private void addMoves(
+      String ticker,
+      double[] market,
+      double marketSwing,
+      double[] rates,
+      double rateSwing,
+      double ownSwing) {
+    // A string's hash code is defined by Java, so it is the same on every computer.
+    double[] own = dailyMoves(ticker.hashCode());
+    double[] distance = new double[market.length];
+    double oneDay = 1 / Math.sqrt(TRADING_DAYS_PER_YEAR);
+    for (int day = 1; day < distance.length; day++) {
+      double move = marketSwing * market[day] + rateSwing * rates[day] + ownSwing * own[day];
+      distance[day] = distance[day - 1] * PERSISTENCE + move * oneDay;
+    }
+    distances.put(ticker, distance);
+  }
+
+  /** Returns one random move for every weekday needed, always the same for the same seed. */
+  private double[] dailyMoves(long seed) {
+    Random random = new Random(seed);
+    LocalDate last = today.isAfter(LISTED_ON) ? today : LISTED_ON;
+    double[] moves = new double[weekdayIndex(last) + 1];
+    for (int day = 0; day < moves.length; day++) {
+      moves[day] = random.nextGaussian();
+    }
+    return moves;
   }
 
   @Override
   public Result lookup(String ticker) throws StockDataException {
     String normalized = normalizeTicker(ticker);
     Security security = securities.get(normalized);
-    Double currentPrice = prices.get(normalized);
-    if (security == null || currentPrice == null) {
+    if (security == null) {
       throw new StockDataException("Ticker not found: " + normalized + ".");
     }
+    final double currentPrice = priceOn(normalized, today);
     PricePoint quote = new PricePoint(security, today, currentPrice);
     List<PricePoint> history = getPriceHistory(normalized, today.minusDays(140), today);
     List<PricePoint> yearHistory = getPriceHistory(normalized, today.minusYears(1), today);
@@ -125,11 +179,10 @@ public class DemoStockDataAccess
   @Override
   public double getCurrentPrice(String ticker) throws PriceUnavailableException {
     String normalized = normalizeTicker(ticker);
-    Double price = prices.get(normalized);
-    if (price == null) {
+    if (!securities.containsKey(normalized)) {
       throw new PriceUnavailableException("No demo price for " + ticker + ".");
     }
-    return price;
+    return priceOn(normalized, today);
   }
 
   @Override
@@ -168,21 +221,41 @@ public class DemoStockDataAccess
    * Returns the made-up price of a ticker on a date.
    *
    * @param ticker a demo ticker or benchmark symbol
-   * @param date any date
+   * @param date any date; a date after today gives today's price
    * @return the demo price on that date
    */
   public double priceOn(String ticker, LocalDate date) {
     String normalized = normalizeTicker(ticker);
-    double[] trend = trends.get(normalized);
-    if (trend == null) {
+    if (!securities.containsKey(normalized)) {
       throw new IllegalArgumentException("No demo data for " + ticker + ".");
     }
-    double years = ChronoUnit.DAYS.between(today, date) / 365.0;
-    // The wave is shifted per ticker, and equals 1 today so today's price is exact.
-    double angle = years * 2 * Math.PI * 1.5;
-    double wave = (1 + trend[2] * Math.sin(angle + trend[3])) / (1 + trend[2] * Math.sin(trend[3]));
-    double price = trend[0] * Math.pow(1 + trend[1], years) * wave;
+    LocalDate traded = lastWeekday(date.isAfter(today) ? today : date);
+    double years = ChronoUnit.DAYS.between(LISTED_ON, traded) / 365.0;
+    double distance = distanceOn(normalized, traded) - distanceOn(normalized, LISTED_ON);
+    double price =
+        listedPrices.get(normalized)
+            * Math.pow(1 + yearlyGrowth.get(normalized), years)
+            * Math.exp(distance);
     return Math.round(price * 100) / 100.0;
+  }
+
+  private double distanceOn(String ticker, LocalDate weekday) {
+    double[] distance = distances.get(ticker);
+    int day = weekdayIndex(weekday);
+    return distance == null || day < 0 ? 0 : distance[day];
+  }
+
+  /** Returns how many weekdays a weekday is after the first move, or less than 0 if before it. */
+  private static int weekdayIndex(LocalDate date) {
+    LocalDate weekday = lastWeekday(date);
+    int days = (int) ChronoUnit.DAYS.between(FIRST_MOVE, weekday);
+    // The first move is on a Monday, so whole weeks have 5 weekdays each.
+    return days < 0 ? -1 : days / 7 * 5 + days % 7;
+  }
+
+  /** Markets are closed at weekends, so Friday's close still applies. */
+  private static LocalDate lastWeekday(LocalDate date) {
+    return date.minusDays(Math.max(0, date.getDayOfWeek().getValue() - 5));
   }
 
   private static String normalizeTicker(String ticker) {
@@ -204,18 +277,15 @@ public class DemoStockDataAccess
     return symbol;
   }
 
-  /** Weekly dates from start to end, always including both ends. */
+  /** Every weekday from start to end, always including both ends. */
   private static List<LocalDate> pointDates(LocalDate startDate, LocalDate endDate) {
     List<LocalDate> dates = new ArrayList<>();
-    if (startDate == null || endDate == null || startDate.isAfter(endDate)) {
-      return dates;
+    for (LocalDate date = startDate; !date.isAfter(endDate); date = date.plusDays(1)) {
+      boolean weekday = date.getDayOfWeek().getValue() <= 5;
+      if (weekday || date.equals(startDate) || date.equals(endDate)) {
+        dates.add(date);
+      }
     }
-    LocalDate date = startDate;
-    while (date.isBefore(endDate)) {
-      dates.add(date);
-      date = date.plusDays(DAYS_BETWEEN_POINTS);
-    }
-    dates.add(endDate);
     return dates;
   }
 }

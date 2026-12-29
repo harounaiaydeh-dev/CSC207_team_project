@@ -54,7 +54,7 @@ class RiskViewTest {
           assertTrue(label("riskDrawdown").matches("-?\\d+\\.\\d%"), label("riskDrawdown"));
           assertTrue(label("riskSharpe").matches("-?\\d+\\.\\d\\d"), label("riskSharpe"));
           assertTrue(label("riskBeta").matches("-?\\d+\\.\\d\\d"), label("riskBeta"));
-          assertTrue(label("riskBasis").contains("weekly price changes"));
+          assertTrue(label("riskBasis").contains("daily price changes"));
           assertTrue(((JTextComponent) find("riskSummary")).getText().contains("S&P 500"));
 
           JTable table = (JTable) find("riskCorrelations");

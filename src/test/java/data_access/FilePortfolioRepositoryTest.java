@@ -30,6 +30,9 @@ import use_case.dashboard.LoadDashboardInputData;
 import use_case.dashboard.LoadDashboardInteractor;
 
 class FilePortfolioRepositoryTest {
+  /** The date on which the demo price of AAPL is $190 and of BND is $72. */
+  private static final LocalDate PRICES_FROM = LocalDate.of(2026, 11, 20);
+
   private static final double DELTA = 1e-9;
 
   private final Security apple = new Security("AAPL", "Apple Inc.", AssetClass.STOCK);
@@ -199,7 +202,7 @@ class FilePortfolioRepositoryTest {
     // Session 1: add a trade through the real interactor, saved to the file.
     RecordingPresenter first = new RecordingPresenter();
     new AddTransactionInteractor(
-            new FilePortfolioRepository(file), new DemoStockDataAccess(), first)
+            new FilePortfolioRepository(file), new DemoStockDataAccess(PRICES_FROM), first)
         .execute(
             new AddTransactionInputData(
                 "ryan", "AAPL", TransactionType.BUY, 10, 150, LocalDate.of(2026, 11, 20)));
@@ -208,7 +211,7 @@ class FilePortfolioRepositoryTest {
     // Session 2: a fresh repository, as if the app was closed and reopened.
     RecordingPresenter second = new RecordingPresenter();
     new LoadDashboardInteractor(
-            new FilePortfolioRepository(file), new DemoStockDataAccess(), second)
+            new FilePortfolioRepository(file), new DemoStockDataAccess(PRICES_FROM), second)
         .execute(new LoadDashboardInputData("ryan"));
 
     // Demo price for AAPL is $190: 10 * 190 = 1900.

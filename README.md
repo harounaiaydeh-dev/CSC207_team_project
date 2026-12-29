@@ -190,7 +190,7 @@ The **Risk** screen measures how bumpy the ride has been, next to a market index
 - **Cash counts** as a holding that never changes in value, so it lowers volatility.
 - **The risk-free rate** is what safe savings earn. It starts at 3%, so change it to match a current Treasury bill.
 - Prices are not adjusted for splits and leave out dividends. The screen points out price jumps that look like a split, holdings without prices, and results based on few prices.
-- In demo mode the prices are smooth made-up curves, so the risk looks unrealistically low.
+- In demo mode the prices are made up. They swing and move together like real ones, but the results say nothing about the real companies.
 
 #### Import trades from a CSV file
 
@@ -250,7 +250,7 @@ Run the timestamp command when you download the CSV, or substitute its actual UT
 mvn compile exec:java "-Dexec.args=--demo"
 ```
 
-Demo mode uses a separate `portfolio_tracker_demo.db` and a labeled window. Built-in demo tickers include `AAPL`, `MSFT`, `GOOGL`, `SPY`, `BND`, `TLT`, `GLD`, `CASH`, `BIL`, and `XIU`.
+Demo mode uses a separate `portfolio_tracker_demo.db` and a labeled window. Its prices are made up but behave like real ones: they change every weekday, and stocks tend to rise and fall together. A date always has the same price. Built-in demo tickers include `AAPL`, `MSFT`, `GOOGL`, `SPY`, `BND`, `TLT`, `GLD`, `CASH`, `BIL`, and `XIU`.
 
 ## Code Quality
 
