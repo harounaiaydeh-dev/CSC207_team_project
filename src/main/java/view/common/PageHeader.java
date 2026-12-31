@@ -1,6 +1,7 @@
 package view.common;
 
 import java.awt.BorderLayout;
+import java.awt.Font;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.util.ArrayList;
@@ -80,10 +81,14 @@ public class PageHeader extends JPanel {
   /** Makes a long headline smaller on a narrow window, so that all of it can be read. */
   private void fitHeadline() {
     int room = headline.getParent().getWidth() - 6;
-    int needed = headline.getFontMetrics(AppStyle.TITLE).stringWidth(headline.getText());
-    float full = AppStyle.TITLE.getSize2D();
-    float size = room > 0 && needed > room ? Math.max(SMALLEST, full * room / needed) : full;
-    headline.setFont(AppStyle.TITLE.deriveFont(size));
+    Font font = AppStyle.TITLE;
+    // Letters are rounded to whole pixels, so the size that fits has to be measured.
+    while (room > 0
+        && font.getSize2D() > SMALLEST
+        && headline.getFontMetrics(font).stringWidth(headline.getText()) > room) {
+      font = font.deriveFont(font.getSize2D() - 1);
+    }
+    headline.setFont(font);
   }
 
   /** Hides the user's name when the window around this screen already shows it. */
