@@ -4,28 +4,39 @@ import interface_adapter.account.LoggedInState;
 import interface_adapter.account.LoggedInViewModel;
 import interface_adapter.account.LogoutController;
 import java.awt.BorderLayout;
+import java.awt.Dimension;
+import java.util.List;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
-import javax.swing.JPanel;
 import javax.swing.JTabbedPane;
 import javax.swing.SwingUtilities;
 import view.common.AppStyle;
-import view.common.NavIcon;
+import view.common.Backdrop;
 import view.common.PageHeader;
-import view.common.SideBar;
 import view.common.StyledButton;
 import view.common.TableStyle;
+import view.common.TopBar;
 
 /**
- * The screen shown while a user is logged in: a side bar with the app's name, links to every
- * feature, the user's name and a log-out button, beside the selected feature.
+ * The screen shown while a user is logged in: a bar across the top with links to every feature, the
+ * user's name and a log-out button, above the selected feature. All of it sits on one background,
+ * which is green or red depending on the user's portfolio.
  */
-public class LoggedInView extends JPanel {
+public class LoggedInView extends Backdrop {
+  private static final int LONGEST_NAME = 200;
   private final LoggedInViewModel viewModel;
 
-  private final JLabel greetingLabel = new JLabel(" ");
-  private final SideBar sideBar;
+  private final JLabel greetingLabel =
+      new JLabel(" ") {
+        @Override
+        public Dimension getPreferredSize() {
+          Dimension size = super.getPreferredSize();
+          return new Dimension(Math.min(LONGEST_NAME, size.width), size.height);
+        }
+      };
+  private final TopBar topBar;
 
   /**
    * Creates the screen.
@@ -38,19 +49,15 @@ public class LoggedInView extends JPanel {
     this.viewModel = viewModel;
     // The feature screens leave out the user's name when they are inside this one.
     setName(PageHeader.SHOWS_USER);
-    setBackground(AppStyle.PAGE);
 
     final JButton logoutButton = new StyledButton("Log out", false);
     greetingLabel.setName("greeting");
-    greetingLabel.setForeground(AppStyle.MUTED);
+    greetingLabel.setForeground(AppStyle.SOFT);
     greetingLabel.setBorder(BorderFactory.createEmptyBorder(0, 4, 0, 4));
     logoutButton.setName("logoutButton");
-    JPanel user = new JPanel(new BorderLayout(0, 12));
-    user.setOpaque(false);
-    user.add(greetingLabel, BorderLayout.NORTH);
-    user.add(logoutButton, BorderLayout.CENTER);
-    sideBar = new SideBar(user);
-    add(sideBar, BorderLayout.WEST);
+    logoutButton.setBorder(BorderFactory.createEmptyBorder(8, 14, 8, 14));
+    topBar = new TopBar(AppStyle.row(12, List.of(greetingLabel, logoutButton)));
+    add(topBar, BorderLayout.NORTH);
 
     logoutButton.addActionListener(e -> logoutController.execute());
     viewModel.addPropertyChangeListener(e -> onEdt(() -> show((LoggedInState) e.getNewValue())));
@@ -62,14 +69,15 @@ public class LoggedInView extends JPanel {
   }
 
   /**
-   * Shows the feature screens, with a side bar link for each.
+   * Shows the feature screens, with a link in the top bar for each.
    *
    * @param features one tab per feature
-   * @param icons one side bar icon per tab, in the same order
    */
-  public void showFeatures(JTabbedPane features, NavIcon... icons) {
-    sideBar.navigate(features, icons);
+  public void showFeatures(JTabbedPane features) {
+    topBar.navigate(features);
     add(features, BorderLayout.CENTER);
+    features.addChangeListener(e -> showGlowFor((JComponent) features.getSelectedComponent()));
+    showGlowFor((JComponent) features.getSelectedComponent());
   }
 
   private void show(LoggedInState state) {

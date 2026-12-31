@@ -32,10 +32,10 @@ public final class EmptyState {
     GridBagConstraints c = new GridBagConstraints();
     c.gridx = 0;
     c.insets = new Insets(0, 0, 14, 0);
-    target.add(new JLabel("", icon.inCircle(AppStyle.SERIES_MAIN), JLabel.CENTER), c);
+    target.add(new JLabel("", icon.inCircle(AppStyle.ACCENT), JLabel.CENTER), c);
 
     JLabel title = new JLabel(heading);
-    title.setFont(AppStyle.CARD_TITLE.deriveFont(17f));
+    title.setFont(AppStyle.CARD_TITLE.deriveFont(20f));
     title.setForeground(AppStyle.TEXT);
     // Text can come out slightly wider than measured on high-resolution screens.
     title.setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 12));
@@ -63,14 +63,14 @@ public final class EmptyState {
     }
   }
 
-  /** Returns a full page holding one card with an empty state; see {@link #fill}. */
+  /** Returns a page with an empty state in a bubble of its own; see {@link #fill}. */
   public static JPanel page(NavIcon icon, String heading, JLabel message, String... points) {
     CardPanel card = new CardPanel(new BorderLayout());
     fill(card, icon, heading, message, points);
+    card.setBorder(BorderFactory.createEmptyBorder(36, 30, 36, 30));
     JPanel page = new JPanel(new BorderLayout());
     page.setOpaque(false);
-    page.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, PagePanel.GUTTER));
-    page.add(card, BorderLayout.CENTER);
+    page.add(card, BorderLayout.NORTH);
     return page;
   }
 }

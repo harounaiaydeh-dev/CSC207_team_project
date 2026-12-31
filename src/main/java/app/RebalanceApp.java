@@ -21,6 +21,7 @@ import use_case.dashboard.PriceUnavailableException;
 import use_case.rebalance.RebalanceInteractor;
 import use_case.rebalance.RebalanceStockDataAccessInterface;
 import view.common.AppTheme;
+import view.common.Backdrop;
 import view.rebalance.RebalanceView;
 
 /**
@@ -59,7 +60,7 @@ public final class RebalanceApp {
 
           JFrame window = new JFrame("Rebalance - Demo");
           window.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-          window.setContentPane(view);
+          window.setContentPane(Backdrop.around(view));
           window.pack();
           window.setMinimumSize(new Dimension(820, 680));
           window.setSize(new Dimension(980, 800));

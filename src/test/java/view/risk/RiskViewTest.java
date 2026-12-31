@@ -2,6 +2,7 @@ package view.risk;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import app.PerformanceApp;
@@ -109,6 +110,18 @@ class RiskViewTest {
   }
 
   @Test
+  void pickingAnotherRangeUpdatesResultsThatAreShowing() throws Exception {
+    logIn("demo");
+    SwingUtilities.invokeAndWait(
+        () -> {
+          measure("3M");
+          String quarter = label("riskBasis");
+          ((JComboBox<?>) find("riskRange")).setSelectedItem("1Y");
+          assertNotEquals(quarter, label("riskBasis"));
+        });
+  }
+
+  @Test
   void loggingOutClearsTheResults() throws Exception {
     SwingUtilities.invokeAndWait(
         () -> {
@@ -122,7 +135,7 @@ class RiskViewTest {
   }
 
   @Test
-  void correlationColoursRunFromBlueThroughGreyToRed() {
+  void correlationColoursRunFromBlueToTheAccent() {
     assertEquals(CorrelationTable.OPPOSITE, CorrelationTable.colourOf(-1));
     assertEquals(CorrelationTable.UNRELATED, CorrelationTable.colourOf(0));
     assertEquals(CorrelationTable.TOGETHER, CorrelationTable.colourOf(1));

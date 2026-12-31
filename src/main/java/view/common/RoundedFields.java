@@ -21,7 +21,7 @@ import javax.swing.plaf.basic.ComboPopup;
 
 /** The rounded dark look of text fields, password fields and drop-downs. */
 final class RoundedFields {
-  private static final int ARC = 18;
+  private static final int ARC = 24;
 
   private RoundedFields() {}
 

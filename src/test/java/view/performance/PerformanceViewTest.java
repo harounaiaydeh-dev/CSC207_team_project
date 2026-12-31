@@ -83,7 +83,7 @@ class PerformanceViewTest {
         String.format(Locale.CANADA, "%.2f%%", expected), text("performanceBenchmarkReturn"));
     assertEquals("S&P 500", text("performanceBenchmarkTitle"));
     assertTrue(text("performancePortfolioReturn").endsWith("%"));
-    assertTrue(text("performancePortfolioReal").endsWith("after inflation"));
+    assertTrue(text("performancePortfolioReal").endsWith("%"));
     String badge = text("performanceBenchmarkBadge");
     assertTrue(badge.equals("Beat S&P 500") || badge.equals("Trailed S&P 500"), badge);
     assertTrue(text("performanceSummary").contains("Demo Portfolio returned"));

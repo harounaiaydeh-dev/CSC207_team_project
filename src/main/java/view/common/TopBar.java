@@ -1,6 +1,6 @@
 package view.common;
 
-import java.awt.Color;
+import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
@@ -19,69 +19,58 @@ import javax.swing.SwingConstants;
 import javax.swing.plaf.basic.BasicTabbedPaneUI;
 
 /**
- * The app's main navigation: the logo at the top, one button per feature, and the signed-in user at
- * the bottom. The features themselves live in a {@link JTabbedPane} whose own tabs are hidden; the
- * side bar and the tabbed pane always show the same selection.
+ * The app's main navigation, across the top of the window: the logo, one link per feature, and the
+ * signed-in user on the right. The features themselves live in a {@link JTabbedPane} whose own tabs
+ * are hidden; the bar and the tabbed pane always show the same selection.
  */
-public class SideBar extends JPanel {
-  private static final int WIDTH = 208;
+public class TopBar extends JPanel {
+  private static final int HEIGHT = 56;
   private final JPanel links = new JPanel(new GridBagLayout());
 
   /**
-   * Creates a side bar with no links yet.
+   * Creates a bar with no links yet.
    *
-   * @param user shown at the bottom: who is signed in, and a way to log out
+   * @param user shown on the right: who is signed in, and a way to log out
    */
-  public SideBar(JComponent user) {
-    super(new GridBagLayout());
-    setBackground(AppStyle.PAGE);
-    setBorder(
-        BorderFactory.createCompoundBorder(
-            BorderFactory.createMatteBorder(0, 0, 0, 1, AppStyle.CARD_BORDER),
-            BorderFactory.createEmptyBorder(22, 14, 18, 14)));
-    setPreferredSize(new Dimension(WIDTH, 0));
-    setMinimumSize(new Dimension(WIDTH, 0));
+  public TopBar(JComponent user) {
+    super(new BorderLayout(18, 0));
+    setOpaque(false);
+    setBorder(BorderFactory.createEmptyBorder(0, 20, 0, 16));
+    setPreferredSize(new Dimension(0, HEIGHT));
 
-    JLabel brand = new JLabel("Portfolio Tracker", NavIcon.logo(), SwingConstants.LEADING);
-    brand.setFont(AppStyle.CARD_TITLE);
+    JLabel brand = new JLabel("Portfolio Tracker", NavIcon.logo(28), SwingConstants.LEADING);
+    brand.setFont(AppStyle.LEAD.deriveFont(17f));
     brand.setForeground(AppStyle.TEXT);
-    brand.setIconTextGap(11);
+    brand.setIconTextGap(9);
+    // Text can come out slightly wider than measured on high-resolution screens.
+    brand.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 6));
     links.setOpaque(false);
-
-    GridBagConstraints c = new GridBagConstraints();
-    c.gridx = 0;
-    c.weightx = 1;
-    c.fill = GridBagConstraints.HORIZONTAL;
-    c.insets = new Insets(0, 2, 26, 0);
-    add(brand, c);
-    c.insets = new Insets(0, 0, 0, 0);
-    c.weighty = 1;
-    c.anchor = GridBagConstraints.NORTH;
-    add(links, c);
-    c.weighty = 0;
-    add(user, c);
+    JPanel linksAtLeft = new JPanel(new BorderLayout());
+    linksAtLeft.setOpaque(false);
+    linksAtLeft.add(links, BorderLayout.WEST);
+    add(brand, BorderLayout.WEST);
+    add(linksAtLeft, BorderLayout.CENTER);
+    add(user, BorderLayout.EAST);
   }
 
   /**
    * Adds a link for every tab and hides the tabs themselves.
    *
    * @param features the feature screens, one per tab
-   * @param icons one icon per tab, in the same order
    */
-  public void navigate(JTabbedPane features, NavIcon... icons) {
+  public void navigate(JTabbedPane features) {
     features.setUI(new HiddenTabsUi());
     features.setBorder(null);
     features.setOpaque(false);
     features.setFocusable(false);
     final List<NavLink> added = new ArrayList<>();
     GridBagConstraints c = new GridBagConstraints();
-    c.gridx = 0;
-    c.weightx = 1;
-    c.fill = GridBagConstraints.HORIZONTAL;
-    c.insets = new Insets(0, 0, 6, 0);
+    c.gridy = 0;
+    c.weighty = 1;
+    c.fill = GridBagConstraints.VERTICAL;
     for (int i = 0; i < features.getTabCount(); i++) {
       final int index = i;
-      NavLink link = new NavLink(features.getTitleAt(i), icons[i]);
+      NavLink link = new NavLink(features.getTitleAt(i));
       link.setToolTipText(features.getToolTipTextAt(i));
       link.addActionListener(e -> features.setSelectedIndex(index));
       added.add(link);
@@ -97,47 +86,40 @@ public class SideBar extends JPanel {
     follow.run();
   }
 
-  /** One entry in the side bar. */
+  /** One entry in the bar, underlined while its screen is shown. */
   private static final class NavLink extends JButton {
-    private final NavIcon icon;
     private boolean current;
 
-    NavLink(String text, NavIcon icon) {
+    NavLink(String text) {
       super(text);
-      this.icon = icon;
       AppStyle.makeFlat(this);
-      setHorizontalAlignment(SwingConstants.LEADING);
-      setIconTextGap(12);
-      setBorder(BorderFactory.createEmptyBorder(11, 12, 11, 12));
+      setFont(AppStyle.CARD_TITLE.deriveFont(15f));
+      setBorder(BorderFactory.createEmptyBorder(0, 13, 0, 13));
       setCurrent(false);
     }
 
     void setCurrent(boolean current) {
       this.current = current;
-      setFont(current ? AppStyle.BASE_BOLD : AppStyle.BASE);
-      setForeground(current ? AppStyle.TEXT : AppStyle.MUTED);
-      setIcon(icon.in(current ? AppStyle.ACCENT : AppStyle.MUTED));
+      setForeground(current ? AppStyle.TEXT : AppStyle.SOFT);
       getAccessibleContext().setAccessibleDescription(current ? "Current screen" : null);
       repaint();
     }
 
     @Override
     protected void paintComponent(Graphics g) {
-      Color fill = null;
-      if (current) {
-        fill = AppStyle.RAISED;
-      } else if (getModel().isRollover()) {
-        fill = AppStyle.CARD;
-      }
       Graphics2D g2 = (Graphics2D) g.create();
       AppStyle.smooth(g2);
-      if (fill != null) {
-        g2.setColor(fill);
-        g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 20, 20);
+      if (getModel().isRollover() && !current) {
+        g2.setColor(AppStyle.withAlpha(AppStyle.TEXT, 24));
+        g2.fillRoundRect(2, 10, getWidth() - 4, getHeight() - 20, 18, 18);
+      }
+      if (current) {
+        g2.setColor(AppStyle.ACCENT);
+        g2.fillRoundRect(11, getHeight() - 7, getWidth() - 22, 3, 3, 3);
       }
       if (isFocusOwner()) {
         g2.setColor(AppStyle.ACCENT);
-        g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 20, 20);
+        g2.drawRoundRect(2, 10, getWidth() - 5, getHeight() - 21, 18, 18);
       }
       g2.dispose();
       super.paintComponent(g);
@@ -163,7 +145,7 @@ public class SideBar extends JPanel {
 
     @Override
     protected void paintTabArea(Graphics g, int placement, int selected) {
-      // The side bar shows the choices instead.
+      // The bar shows the choices instead.
     }
 
     @Override

@@ -16,11 +16,16 @@ import javax.swing.ListSelectionModel;
 import javax.swing.SwingConstants;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.JTableHeader;
+import javax.swing.table.TableCellRenderer;
 
-/** The look shared by every table: roomy rows, thin dividers and right-aligned numbers. */
+/** The look shared by every table: roomy rows, thin dividers and numbers that line up. */
 public final class TableStyle {
-  private static final int ROW_HEIGHT = 44;
-  private static final int HEADER_HEIGHT = 34;
+  private static final int ROW_HEIGHT = 39;
+  private static final int HEADER_HEIGHT = 30;
+
+  /** The space on either side of the text in a cell. */
+  private static final int SIDE = 8;
+
   private static final String FIRST_RIGHT = "firstRight";
   private static final String LAST_RIGHT = "lastRight";
 
@@ -63,10 +68,31 @@ public final class TableStyle {
           label.setBorder(
               BorderFactory.createCompoundBorder(
                   BorderFactory.createMatteBorder(0, 0, 1, 0, AppStyle.CARD_BORDER),
-                  BorderFactory.createEmptyBorder(0, 10, 0, 10)));
+                  BorderFactory.createEmptyBorder(0, SIDE, 0, SIDE)));
           return label;
         });
     header.setPreferredSize(new Dimension(header.getPreferredSize().width, HEADER_HEIGHT));
+    // Keeps the header's height, and so the last row, when a narrow window squeezes the table.
+    header.setMinimumSize(new Dimension(0, HEADER_HEIGHT));
+  }
+
+  /**
+   * Shares the table's width out by how much room the text in each column needs, so that long
+   * amounts are not cut off while short columns have space to spare. Call it after filling a table.
+   */
+  public static void fitColumns(JTable table) {
+    TableCellRenderer header = table.getTableHeader().getDefaultRenderer();
+    for (int column = 0; column < table.getColumnCount(); column++) {
+      Object title = table.getColumnModel().getColumn(column).getHeaderValue();
+      Component cell = header.getTableCellRendererComponent(table, title, false, false, -1, column);
+      int width = cell.getPreferredSize().width;
+      for (int row = 0; row < table.getRowCount(); row++) {
+        cell = table.prepareRenderer(table.getCellRenderer(row, column), row, column);
+        width = Math.max(width, cell.getPreferredSize().width);
+      }
+      // Text can come out slightly wider than measured on high-resolution screens.
+      table.getColumnModel().getColumn(column).setPreferredWidth(width + 4);
+    }
   }
 
   /** A table with its header above it, as tall as its rows (the page scrolls, not the table). */
@@ -93,8 +119,9 @@ public final class TableStyle {
         JTable table, Object value, boolean selected, boolean focused, int row, int column) {
       super.getTableCellRendererComponent(table, value, selected, false, row, column);
       badge = null;
-      setBorder(BorderFactory.createEmptyBorder(0, 10, 0, 10));
-      setFont(AppStyle.BASE);
+      setBorder(BorderFactory.createEmptyBorder(0, SIDE, 0, SIDE));
+      boolean number = alignment(table, column) == SwingConstants.RIGHT;
+      setFont(number ? AppStyle.NUMBER.deriveFont(12.5f) : AppStyle.BASE);
       setForeground(AppStyle.TEXT);
       setBackground(AppStyle.TABLE_SELECTION);
       setOpaque(selected);
@@ -108,7 +135,7 @@ public final class TableStyle {
     protected final void showBadge(Color text, Color background) {
       setFont(AppStyle.SMALL_BOLD);
       setForeground(text);
-      setBorder(BorderFactory.createEmptyBorder(0, 20, 0, 20));
+      setBorder(BorderFactory.createEmptyBorder(0, SIDE + 10, 0, SIDE + 10));
       badge = background;
     }
 
@@ -128,7 +155,7 @@ public final class TableStyle {
           setOpaque(false);
         }
         int width = Math.min(getWidth(), getFontMetrics(getFont()).stringWidth(getText()) + 20);
-        int x = getHorizontalAlignment() == SwingConstants.RIGHT ? getWidth() - 10 - width : 10;
+        int x = getHorizontalAlignment() == SwingConstants.RIGHT ? getWidth() - SIDE - width : SIDE;
         int height = 26;
         g2.setColor(badge);
         g2.fillRoundRect(Math.max(0, x), (getHeight() - height) / 2, width, height, 16, 16);
@@ -140,29 +167,22 @@ public final class TableStyle {
 
   /** A tinted circle with the first letter of a user's name. */
   public static Icon userIcon(String username) {
-    return new TickerIcon(username.toUpperCase(Locale.ROOT), AppStyle.GLOW);
+    return new UserIcon(username.toUpperCase(Locale.ROOT));
   }
 
-  /** A tinted circle with a ticker's first letter, coloured by asset class. */
-  public static Icon tickerIcon(String ticker, String assetClass) {
-    return new TickerIcon(ticker, AppStyle.colourFor(assetClass));
-  }
-
-  private static final class TickerIcon implements Icon {
+  private static final class UserIcon implements Icon {
     private static final int SIZE = 28;
     private final String letter;
-    private final Color colour;
 
-    TickerIcon(String ticker, Color colour) {
-      this.letter = ticker.isEmpty() ? "" : ticker.substring(0, ticker.offsetByCodePoints(0, 1));
-      this.colour = colour;
+    UserIcon(String name) {
+      this.letter = name.isEmpty() ? "" : name.substring(0, name.offsetByCodePoints(0, 1));
     }
 
     @Override
     public void paintIcon(Component c, Graphics g, int x, int y) {
       Graphics2D g2 = (Graphics2D) g.create();
       AppStyle.smooth(g2);
-      g2.setColor(AppStyle.withAlpha(colour, 70));
+      g2.setColor(AppStyle.withAlpha(AppStyle.ACCENT, 70));
       g2.fillOval(x, y, SIZE, SIZE);
       g2.setColor(AppStyle.TEXT);
       g2.setFont(AppStyle.fontFor(AppStyle.SMALL_BOLD, letter));

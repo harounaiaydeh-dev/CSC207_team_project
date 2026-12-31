@@ -33,10 +33,10 @@ class ValueHistoryPresenterTest {
     assertEquals(List.of("2026-03-02", "2026-03-03"), state.getDates());
     assertEquals(List.of(100.0, 120.0), state.getValues());
     assertEquals(List.of(90.0, 95.0), state.getCosts());
-    assertMark(state.getTrades().get(0), 0, "B", "Bought 2 AAPL");
-    assertMark(state.getTrades().get(1), 1, "S", "Sold 1 AAPL");
-    assertMark(state.getTrades().get(2), 1, "D", "Deposited $1,500.00");
-    assertMark(state.getTrades().get(3), 1, "W", "Withdrew $20.00");
+    assertMark(state.getTrades().get(0), 0, "Bought AAPL", "Bought 2 AAPL");
+    assertMark(state.getTrades().get(1), 1, "Sold AAPL", "Sold 1 AAPL");
+    assertMark(state.getTrades().get(2), 1, "Cash in", "Deposited $1,500.00");
+    assertMark(state.getTrades().get(3), 1, "Cash out", "Withdrew $20.00");
     assertTrue(state.getTrades().get(2).isBuy());
     assertFalse(state.getTrades().get(3).isBuy());
     assertEquals("", state.getMessage());
@@ -66,9 +66,9 @@ class ValueHistoryPresenterTest {
   }
 
   private static void assertMark(
-      ValueHistoryState.TradeMark mark, int index, String letter, String description) {
+      ValueHistoryState.TradeMark mark, int index, String label, String description) {
     assertEquals(index, mark.getIndex());
-    assertEquals(letter, mark.getLetter());
+    assertEquals(label, mark.getLabel());
     assertEquals(description, mark.getDescription());
   }
 

@@ -20,6 +20,7 @@ import use_case.PortfolioRepository;
 import use_case.performance.PerformanceInteractor;
 import use_case.performance.PerformanceStockDataAccessInterface;
 import view.common.AppTheme;
+import view.common.Backdrop;
 import view.performance.PerformanceView;
 
 /**
@@ -56,7 +57,7 @@ public final class PerformanceApp {
 
           JFrame window = new JFrame("Performance - Demo");
           window.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-          window.setContentPane(view);
+          window.setContentPane(Backdrop.around(view));
           window.pack();
           window.setMinimumSize(new Dimension(820, 680));
           window.setSize(new Dimension(980, 800));

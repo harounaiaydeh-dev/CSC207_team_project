@@ -13,7 +13,6 @@ import java.awt.event.FocusListener;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.Locale;
-import java.util.function.Function;
 import javax.accessibility.Accessible;
 import javax.swing.AbstractAction;
 import javax.swing.JComboBox;
@@ -31,7 +30,7 @@ import javax.swing.plaf.basic.BasicComboBoxEditor;
 public class SegmentedBox extends JComboBox<String> {
   private static final int SEGMENT_PADDING = 14;
   private static final int INSET = 3;
-  private Function<String, Color> highlight = item -> null;
+  private static final int ARC = 20;
 
   /** Creates the control with the given options; the first one is selected. */
   public SegmentedBox(String... items) {
@@ -39,17 +38,6 @@ public class SegmentedBox extends JComboBox<String> {
     setFont(AppStyle.SMALL_BOLD);
     setOpaque(false);
     setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-  }
-
-  /**
-   * Chooses the selected option's fill, e.g. green for BUY and red for SELL. Options without a
-   * colour of their own use a neutral grey.
-   *
-   * @param highlight returns an option's colour, or null for the neutral one
-   */
-  public void setHighlight(Function<String, Color> highlight) {
-    this.highlight = highlight;
-    repaint();
   }
 
   @Override
@@ -158,11 +146,11 @@ public class SegmentedBox extends JComboBox<String> {
       int width = box.getWidth();
       int height = box.getHeight();
       g2.setColor(AppStyle.RAISED);
-      g2.fillRoundRect(0, 0, width - 1, height - 1, height, height);
+      g2.fillRoundRect(0, 0, width - 1, height - 1, ARC + 6, ARC + 6);
       if (box.isFocusOwner()) {
         g2.setColor(AppStyle.ACCENT);
         g2.setStroke(new BasicStroke(1.5f));
-        g2.drawRoundRect(0, 0, width - 1, height - 1, height, height);
+        g2.drawRoundRect(0, 0, width - 1, height - 1, ARC + 6, ARC + 6);
       }
       g2.setFont(AppStyle.SMALL_BOLD);
       FontMetrics metrics = g2.getFontMetrics();
@@ -173,11 +161,10 @@ public class SegmentedBox extends JComboBox<String> {
         final int right = width * (i + 1) / count;
         Color ink = AppStyle.MUTED;
         if (i == box.getSelectedIndex()) {
-          Color fill = box.highlight.apply(box.getItemAt(i));
-          g2.setColor(fill == null ? AppStyle.TEXT : fill);
-          int inner = height - 2 * INSET;
-          g2.fillRoundRect(left + INSET, INSET, right - left - 2 * INSET, inner - 1, inner, inner);
-          ink = AppStyle.PAGE;
+          g2.setColor(AppStyle.ACCENT);
+          g2.fillRoundRect(
+              left + INSET, INSET, right - left - 2 * INSET, height - 2 * INSET - 1, ARC, ARC);
+          ink = AppStyle.ON_ACCENT;
         }
         g2.setColor(box.isEnabled() ? ink : AppStyle.DISABLED_TEXT);
         g2.drawString(

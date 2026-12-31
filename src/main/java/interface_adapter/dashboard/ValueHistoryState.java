@@ -69,7 +69,7 @@ public class ValueHistoryState {
   public static class TradeMark {
     private final int index;
     private final boolean buy;
-    private final String letter;
+    private final String label;
     private final String description;
 
     /**
@@ -77,13 +77,13 @@ public class ValueHistoryState {
      *
      * @param index the position of the trade's date in the list of dates
      * @param buy true for a buy or deposit, false for a sell or withdrawal
-     * @param letter one letter for the kind of trade, e.g. "B" for a buy
+     * @param label a few words to show on the chart, e.g. "Bought AAPL"
      * @param description what happened, e.g. "Bought 10 AAPL"
      */
-    public TradeMark(int index, boolean buy, String letter, String description) {
+    public TradeMark(int index, boolean buy, String label, String description) {
       this.index = index;
       this.buy = buy;
-      this.letter = letter;
+      this.label = label;
       this.description = description;
     }
 
@@ -95,8 +95,8 @@ public class ValueHistoryState {
       return buy;
     }
 
-    public String getLetter() {
-      return letter;
+    public String getLabel() {
+      return label;
     }
 
     public String getDescription() {

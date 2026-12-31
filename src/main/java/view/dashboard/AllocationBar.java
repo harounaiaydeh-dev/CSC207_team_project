@@ -1,6 +1,5 @@
 package view.dashboard;
 
-import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
@@ -11,14 +10,13 @@ import javax.swing.JPanel;
 import view.common.AppStyle;
 
 /**
- * A row of thin ticks, coloured by asset class in proportion to its share of the portfolio. The
+ * One bar split into a coloured part per asset class, as wide as its share of the portfolio. The
  * same numbers are always shown as text next to the bar, and the bar's accessible description lists
  * them, so screen readers get the information too.
  */
 class AllocationBar extends JPanel {
-  private static final int HEIGHT = 36;
-  private static final int TICK_WIDTH = 4;
-  private static final int TICK_PITCH = 7;
+  private static final int HEIGHT = 22;
+  private static final int GAP = 3;
   private Map<String, Double> percentages = new LinkedHashMap<>();
 
   AllocationBar() {
@@ -54,28 +52,19 @@ class AllocationBar extends JPanel {
   protected void paintComponent(Graphics g) {
     Graphics2D g2 = (Graphics2D) g.create();
     AppStyle.smooth(g2);
-    int ticks = Math.max(1, getWidth() / TICK_PITCH);
-    double pitch = (double) getWidth() / ticks;
-    for (int i = 0; i < ticks; i++) {
-      // Each tick stands for the share of the portfolio at its middle.
-      g2.setColor(colourAt((i + 0.5) * 100 / ticks));
-      g2.fill(
-          new RoundRectangle2D.Double(
-              i * pitch, 0, TICK_WIDTH, getHeight(), TICK_WIDTH, TICK_WIDTH));
+    if (percentages.isEmpty()) {
+      g2.setColor(AppStyle.RAISED_HOVER);
+      g2.fillRoundRect(0, 0, getWidth(), getHeight(), 10, 10);
+    }
+    double total = percentages.values().stream().mapToDouble(Double::doubleValue).sum();
+    double room = getWidth() - GAP * (percentages.size() - 1.0);
+    double x = 0;
+    for (Map.Entry<String, Double> entry : percentages.entrySet()) {
+      double width = total <= 0 ? 0 : Math.max(2, entry.getValue() / total * room);
+      g2.setColor(AppStyle.colourFor(entry.getKey()));
+      g2.fill(new RoundRectangle2D.Double(x, 0, width, getHeight(), 9, 9));
+      x += width + GAP;
     }
     g2.dispose();
-  }
-
-  private Color colourAt(double percent) {
-    double covered = 0;
-    Color colour = AppStyle.RAISED_HOVER;
-    for (Map.Entry<String, Double> entry : percentages.entrySet()) {
-      covered += entry.getValue();
-      colour = AppStyle.colourFor(entry.getKey());
-      if (percent <= covered) {
-        break;
-      }
-    }
-    return colour;
   }
 }

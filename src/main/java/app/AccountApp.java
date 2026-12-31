@@ -48,7 +48,6 @@ import view.account.LoggedInView;
 import view.account.LoginView;
 import view.account.SignupView;
 import view.common.AppTheme;
-import view.common.NavIcon;
 import view.dashboard.DashboardView;
 import view.performance.PerformanceView;
 import view.rebalance.RebalanceView;
@@ -273,13 +272,7 @@ public final class AccountApp {
                     features.setSelectedIndex(0);
                   }
                 }));
-    loggedInView.showFeatures(
-        features,
-        NavIcon.DASHBOARD,
-        NavIcon.LOOKUP,
-        NavIcon.PERFORMANCE,
-        NavIcon.REBALANCE,
-        NavIcon.RISK);
+    loggedInView.showFeatures(features);
 
     screens.addScreen(signupView.getViewName(), signupView);
     screens.addScreen(loginView.getViewName(), loginView);

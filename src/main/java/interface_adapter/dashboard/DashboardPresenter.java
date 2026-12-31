@@ -3,6 +3,7 @@ package interface_adapter.dashboard;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -74,6 +75,13 @@ public class DashboardPresenter implements AddTransactionOutputBoundary {
         table.isEmpty() || !valuationNotice.isEmpty()
             ? ""
             : formatGain(totalGain, totalCost == 0 ? 0 : totalGain / totalCost));
+
+    Map<String, Double> gains = new LinkedHashMap<>();
+    outputData.getHoldings().stream()
+        .filter(holding -> !"CASH".equals(holding.getTicker()))
+        .sorted(Comparator.comparingDouble(HoldingSummary::getGainFraction).reversed())
+        .forEach(holding -> gains.put(holding.getTicker(), holding.getGainFraction() * 100));
+    state.setGainPercentages(gains);
 
     List<TransactionTableRow> history = new ArrayList<>();
     for (TransactionSummary trade : outputData.getTransactions()) {

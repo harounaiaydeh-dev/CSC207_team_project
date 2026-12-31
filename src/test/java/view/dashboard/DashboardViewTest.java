@@ -28,9 +28,11 @@ import javax.swing.JLabel;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import view.common.AppStyle;
+import view.common.Mood;
 
 /**
  * Drives the real dashboard screen, wired by {@link DashboardApp}, the way a user would: typing in
@@ -52,6 +54,11 @@ class DashboardViewTest {
         onEdt(
             () ->
                 DashboardApp.createView(portfolios, new DemoStockDataAccess(PRICES_FROM), session));
+  }
+
+  @AfterEach
+  void backToGreen() {
+    Mood.setLosing(false);
   }
 
   @Test
@@ -263,6 +270,45 @@ class DashboardViewTest {
     assertTrue(text("dashboardTableHint").startsWith("Select a trade"));
   }
 
+  @Test
+  void theLookTurnsRedWhenThePortfolioIsDownOverall() {
+    logIn("ryan");
+    assertFalse(onEdt(Mood::isLosing), "an empty portfolio has lost nothing");
+
+    addTransaction("AAPL", "BUY", "10", "250", "2026-11-20"); // now worth $190 each
+    assertTrue(onEdt(Mood::isLosing));
+
+    addTransaction("BND", "BUY", "100", "60", "2026-11-20"); // now worth $72 each
+    assertFalse(onEdt(Mood::isLosing), "the gain on bonds outweighs the loss");
+
+    addTransaction("BND", "SELL", "100", "72", "2026-11-21");
+    assertTrue(onEdt(Mood::isLosing));
+
+    addTransaction("AAPL", "BUY", "ten", "250", "2026-11-20");
+    assertTrue(onEdt(Mood::isLosing), "a typing mistake changes nothing");
+
+    logIn("");
+    assertFalse(onEdt(Mood::isLosing));
+  }
+
+  @Test
+  void winnersAndLosersAreRankedAndRecentTradesAreListed() {
+    logIn("ryan");
+    addTransaction("AAPL", "BUY", "10", "250", "2026-11-20");
+    addTransaction("BND", "BUY", "100", "60", "2026-11-21");
+    chooseAssetType("Cash");
+    addTransaction("CASH", "DEPOSIT", "50", "1.00", "2026-11-22");
+
+    assertEquals("BND +20.0%. AAPL -24.0%.", description("dashboardWinners"));
+    assertEquals(
+        "22 Nov deposit CASH $50.00. 21 Nov buy BND $6,000.00. 20 Nov buy AAPL $2,500.00.",
+        description("dashboardTradeLog"));
+  }
+
+  private String description(String name) {
+    return onEdt(() -> find(name).getAccessibleContext().getAccessibleDescription());
+  }
+
   private void logIn(String username) {
     onEdt(
         () -> {
@@ -306,14 +352,16 @@ class DashboardViewTest {
     return onEdt(
         () -> {
           JTable table = (JTable) find("dashboardHoldings");
-          StringBuilder row = new StringBuilder();
-          for (int column = 0; column < table.getColumnCount(); column++) {
+          StringBuilder cells = new StringBuilder();
+          // The asset class is not a column on screen, so this reads the table's data instead.
+          int row = table.convertRowIndexToModel(index);
+          for (int column = 0; column < table.getModel().getColumnCount(); column++) {
             if (column > 0) {
-              row.append(" | ");
+              cells.append(" | ");
             }
-            row.append(table.getValueAt(index, column));
+            cells.append(table.getModel().getValueAt(row, column));
           }
-          return row.toString();
+          return cells.toString();
         });
   }
 

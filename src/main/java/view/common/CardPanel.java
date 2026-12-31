@@ -1,34 +1,28 @@
 package view.common;
 
-import java.awt.GradientPaint;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.LayoutManager;
 import javax.swing.BorderFactory;
 import javax.swing.JPanel;
 
-/**
- * A dark panel with rounded corners and a thin border, used for each section ("card") of a screen.
- */
+/** A dark bubble with rounded corners that floats on the {@link Backdrop}. */
 public class CardPanel extends JPanel {
-  private static final int ARC = 28;
-  private static final int PADDING = 20;
+  private static final int ARC = 44;
 
-  /** Creates a new {@code CardPanel}. */
+  /** Creates an empty bubble. */
   public CardPanel(LayoutManager layout) {
     super(layout);
     setOpaque(false);
-    setBorder(BorderFactory.createEmptyBorder(PADDING, PADDING, PADDING, PADDING));
+    setBorder(BorderFactory.createEmptyBorder(16, 18, 16, 18));
   }
 
   @Override
   protected void paintComponent(Graphics g) {
     Graphics2D g2 = (Graphics2D) g.create();
     AppStyle.smooth(g2);
-    g2.setPaint(new GradientPaint(0, 0, AppStyle.CARD_TOP, 0, 160, AppStyle.CARD));
-    g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, ARC, ARC);
-    g2.setColor(AppStyle.CARD_BORDER);
-    g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, ARC, ARC);
+    g2.setColor(AppStyle.CARD);
+    g2.fillRoundRect(0, 0, getWidth(), getHeight(), ARC, ARC);
     g2.dispose();
     super.paintComponent(g);
   }

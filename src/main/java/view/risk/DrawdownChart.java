@@ -1,9 +1,7 @@
 package view.risk;
 
-import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Dimension;
-import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.event.MouseAdapter;
@@ -16,6 +14,7 @@ import java.util.List;
 import java.util.Locale;
 import javax.swing.JPanel;
 import view.common.AppStyle;
+import view.common.ChartStyle;
 
 /**
  * Shows how far below its best value so far the portfolio was over time, next to a market index. A
@@ -25,10 +24,10 @@ class DrawdownChart extends JPanel {
   static final Color PORTFOLIO_COLOUR = AppStyle.SERIES_MAIN;
   static final Color BENCHMARK_COLOUR = AppStyle.SERIES_COMPARE;
 
-  private static final int LEFT = 56;
-  private static final int RIGHT = 16;
-  private static final int TOP = 16;
-  private static final int BOTTOM = 30;
+  private static final int LEFT = 70;
+  private static final int RIGHT = 14;
+  private static final int TOP = 18;
+  private static final int BOTTOM = 40;
   private static final double[] STEPS = {0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 25};
 
   private List<LocalDate> dates = List.of();
@@ -39,7 +38,7 @@ class DrawdownChart extends JPanel {
 
   DrawdownChart() {
     setOpaque(false);
-    setPreferredSize(new Dimension(640, 230));
+    setPreferredSize(new Dimension(640, 300));
     setMinimumSize(new Dimension(320, 180));
     MouseAdapter hover =
         new MouseAdapter() {
@@ -124,8 +123,6 @@ class DrawdownChart extends JPanel {
     }
     Graphics2D g2 = (Graphics2D) g.create();
     AppStyle.smooth(g2);
-    g2.setFont(AppStyle.SMALL);
-    final FontMetrics metrics = g2.getFontMetrics();
 
     double lowestValue = -0.1;
     for (List<Double> series : List.of(portfolio, benchmark)) {
@@ -143,30 +140,20 @@ class DrawdownChart extends JPanel {
     int right = getWidth() - RIGHT;
     for (int i = 0; i * step <= -bottom + step / 2; i++) {
       int y = toY(-i * step, bottom);
-      g2.setColor(i == 0 ? AppStyle.FIELD_BORDER : AppStyle.CARD_BORDER);
+      g2.setColor(i == 0 ? AppStyle.withAlpha(AppStyle.TEXT, 120) : ChartStyle.GRID);
       g2.drawLine(LEFT, y, right, y);
       String label = String.format(Locale.CANADA, step < 1 ? "%.1f%%" : "%.0f%%", -i * step + 0.0);
-      g2.setColor(AppStyle.MUTED);
-      g2.drawString(label, LEFT - 8 - metrics.stringWidth(label), y + metrics.getAscent() / 2 - 1);
+      ChartStyle.axisLabel(g2, label, LEFT - 8, y);
     }
-    int labelY = getHeight() - BOTTOM + metrics.getAscent() + 8;
+    int labelY = getHeight() - BOTTOM + 13;
     String lastDate = AppStyle.dateLabel(dates.get(dates.size() - 1));
-    g2.drawString(AppStyle.dateLabel(dates.get(0)), LEFT, labelY);
-    g2.drawString(lastDate, right - metrics.stringWidth(lastDate), labelY);
+    ChartStyle.tag(g2, AppStyle.dateLabel(dates.get(0)), LEFT, labelY);
+    ChartStyle.tag(g2, lastDate, right - ChartStyle.tagWidth(g2, lastDate), labelY);
 
-    Path2D area = path(portfolio, bottom);
-    area.lineTo(right, toY(0, bottom));
-    area.lineTo(LEFT, toY(0, bottom));
-    area.closePath();
-    g2.setColor(AppStyle.withAlpha(PORTFOLIO_COLOUR, 46));
-    g2.fill(area);
-    g2.setStroke(new BasicStroke(2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
     if (!benchmark.isEmpty()) {
-      g2.setColor(BENCHMARK_COLOUR);
-      g2.draw(path(benchmark, bottom));
+      ChartStyle.dashedLine(g2, path(benchmark, bottom), BENCHMARK_COLOUR, 2.5f);
     }
-    g2.setColor(PORTFOLIO_COLOUR);
-    g2.draw(path(portfolio, bottom));
+    ChartStyle.line(g2, path(portfolio, bottom), PORTFOLIO_COLOUR, 4f);
 
     if (hovered >= 0) {
       paintHover(g2, bottom);
@@ -177,15 +164,16 @@ class DrawdownChart extends JPanel {
   }
 
   private Path2D path(List<Double> series, double bottom) {
-    Path2D path = new Path2D.Double();
-    path.moveTo(toX(0), toY(series.get(0), bottom));
-    for (int i = 1; i < series.size(); i++) {
-      path.lineTo(toX(i), toY(series.get(i), bottom));
+    double[] x = new double[series.size()];
+    double[] y = new double[series.size()];
+    for (int i = 0; i < x.length; i++) {
+      x[i] = toX(i);
+      y[i] = toY(series.get(i), bottom);
     }
-    return path;
+    return ChartStyle.curve(x, y);
   }
 
-  /** Marks the worst drop, which is the number on the card above. */
+  /** Marks the worst drop, which is also in the table beside the chart. */
   private void paintLowest(Graphics2D g2, double bottom) {
     int index = lowest();
     if (portfolio.get(index) > -0.05) {
@@ -193,56 +181,26 @@ class DrawdownChart extends JPanel {
     }
     int x = toX(index);
     int y = toY(portfolio.get(index), bottom);
-    paintDot(g2, x, y, PORTFOLIO_COLOUR);
+    ChartStyle.dot(g2, x, y, PORTFOLIO_COLOUR);
     String label = String.format(Locale.CANADA, "Worst drop %.1f%%", portfolio.get(index));
-    g2.setFont(AppStyle.SMALL_BOLD);
-    int width = g2.getFontMetrics().stringWidth(label);
+    int width = ChartStyle.tagWidth(g2, label);
     // Under the point, because the line only ever goes up from here.
-    int labelX = Math.max(LEFT, Math.min(x - width / 2, getWidth() - RIGHT - 7 - width));
-    // The index's line can pass behind the label, so it is drawn as a tag in front of it.
-    g2.setColor(AppStyle.RAISED);
-    g2.fillRoundRect(labelX - 7, y + 10, width + 14, 20, 8, 8);
-    g2.setStroke(new BasicStroke(1f));
-    g2.setColor(AppStyle.FIELD_BORDER);
-    g2.drawRoundRect(labelX - 7, y + 10, width + 14, 20, 8, 8);
-    g2.setColor(AppStyle.TEXT);
-    g2.drawString(label, labelX, y + 24);
+    int labelX = Math.max(LEFT, Math.min(x - width / 2, getWidth() - RIGHT - width));
+    ChartStyle.tag(g2, label, labelX, y + 13);
   }
 
   private void paintHover(Graphics2D g2, double bottom) {
     int x = toX(hovered);
-    g2.setStroke(new BasicStroke(1f));
-    g2.setColor(AppStyle.MUTED);
-    g2.drawLine(x, TOP, x, getHeight() - BOTTOM);
+    ChartStyle.crosshair(g2, x, TOP, getHeight() - BOTTOM);
     List<String> lines = new ArrayList<>();
     lines.add(AppStyle.dateLabel(dates.get(hovered)));
-    lines.add(String.format(Locale.CANADA, "Your portfolio %.1f%%", portfolio.get(hovered)));
+    lines.add(String.format(Locale.CANADA, "You  %.1f%%", portfolio.get(hovered)));
     if (!benchmark.isEmpty()) {
-      paintDot(g2, x, toY(benchmark.get(hovered), bottom), BENCHMARK_COLOUR);
-      lines.add(String.format(Locale.CANADA, "%s %.1f%%", benchmarkName, benchmark.get(hovered)));
+      ChartStyle.dot(g2, x, toY(benchmark.get(hovered), bottom), BENCHMARK_COLOUR);
+      lines.add(String.format(Locale.CANADA, "%s  %.1f%%", benchmarkName, benchmark.get(hovered)));
     }
-    paintDot(g2, x, toY(portfolio.get(hovered), bottom), PORTFOLIO_COLOUR);
-
-    FontMetrics metrics = g2.getFontMetrics();
-    int width = lines.stream().mapToInt(metrics::stringWidth).max().orElse(0) + 24;
-    int height = lines.size() * 18 + 14;
-    int boxX = x + 12 + width > getWidth() - RIGHT ? x - 12 - width : x + 12;
-    int boxY = getHeight() - BOTTOM - height - 6;
-    g2.setColor(AppStyle.RAISED);
-    g2.fillRoundRect(boxX, boxY, width, height, 14, 14);
-    g2.setColor(AppStyle.FIELD_BORDER);
-    g2.drawRoundRect(boxX, boxY, width, height, 14, 14);
-    for (int i = 0; i < lines.size(); i++) {
-      g2.setColor(i == 0 ? AppStyle.MUTED : AppStyle.TEXT);
-      g2.drawString(lines.get(i), boxX + 12, boxY + 8 + metrics.getAscent() + i * 18);
-    }
-  }
-
-  private static void paintDot(Graphics2D g2, int x, int y, Color colour) {
-    g2.setColor(AppStyle.CARD);
-    g2.fillOval(x - 6, y - 6, 12, 12);
-    g2.setColor(colour);
-    g2.fillOval(x - 4, y - 4, 8, 8);
+    ChartStyle.dot(g2, x, toY(portfolio.get(hovered), bottom), PORTFOLIO_COLOUR);
+    ChartStyle.details(g2, this, x, getHeight() / 2, lines);
   }
 
   private int toX(int index) {

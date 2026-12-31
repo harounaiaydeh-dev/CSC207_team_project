@@ -9,13 +9,14 @@ public class RiskState {
   private String warning = "";
   private String benchmarkName = "";
   private String volatility = "-";
-  private String volatilityNote = " ";
+  private String volatilityNote = "-";
   private String maxDrawdown = "-";
-  private String maxDrawdownNote = " ";
+  private String maxDrawdownNote = "-";
   private String sharpeRatio = "-";
-  private String sharpeRatioNote = " ";
+  private String sharpeRatioNote = "-";
   private String beta = "-";
-  private String betaNote = " ";
+  private String betaNote = "-";
+  private String headline = "";
   private String summary = "";
   private String basis = "";
   private List<LocalDate> dates = List.of();
@@ -184,5 +185,14 @@ public class RiskState {
 
   public void setCorrelations(List<List<Double>> correlations) {
     this.correlations = correlations;
+  }
+
+  /** Returns the most important finding as one short sentence. */
+  public String getHeadline() {
+    return headline;
+  }
+
+  public void setHeadline(String headline) {
+    this.headline = headline;
   }
 }

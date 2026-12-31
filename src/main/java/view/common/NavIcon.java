@@ -3,13 +3,12 @@ package view.common;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Component;
-import java.awt.GradientPaint;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.geom.Path2D;
 import javax.swing.Icon;
 
-/** The line icons of the side bar, and the app's logo. */
+/** The line icons of the screens, and the app's logo. */
 public enum NavIcon {
   /** Four tiles. */
   DASHBOARD {
@@ -71,21 +70,7 @@ public enum NavIcon {
     }
   };
 
-  private static final int SIZE = 20;
-
   abstract void draw(Graphics2D g);
-
-  /** Returns this icon drawn in one colour. */
-  public Icon in(Color colour) {
-    return new SquareIcon(SIZE) {
-      @Override
-      void draw(Graphics2D g) {
-        g.setColor(colour);
-        g.setStroke(new BasicStroke(1.7f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-        NavIcon.this.draw(g);
-      }
-    };
-  }
 
   /** Returns this icon, enlarged, in a tinted circle of the same colour. */
   public Icon inCircle(Color colour) {
@@ -116,17 +101,19 @@ public enum NavIcon {
     };
   }
 
-  /** Returns the app's logo: three rising bars on a glowing tile. */
-  public static Icon logo() {
-    return new SquareIcon(34) {
+  /** Returns the app's logo: a peak drawn in one line. */
+  public static Icon logo(int size) {
+    return new SquareIcon(size) {
       @Override
       void draw(Graphics2D g) {
-        g.setPaint(new GradientPaint(0, 0, AppStyle.SERIES_MAIN, 34, 34, AppStyle.GLOW));
-        g.fillRoundRect(0, 0, 34, 34, 13, 13);
-        g.setColor(Color.WHITE);
-        g.fillRoundRect(8, 18, 4, 8, 3, 3);
-        g.fillRoundRect(15, 13, 4, 13, 3, 3);
-        g.fillRoundRect(22, 8, 4, 18, 3, 3);
+        g.scale(size / 28.0, size / 28.0);
+        Path2D peak = new Path2D.Double();
+        peak.moveTo(3, 21.5);
+        peak.curveTo(9.5, 21.5, 9.5, 6.5, 14, 6.5);
+        peak.curveTo(18.5, 6.5, 18.5, 21.5, 25, 21.5);
+        g.setColor(AppStyle.ACCENT);
+        g.setStroke(new BasicStroke(3.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g.draw(peak);
       }
     };
   }

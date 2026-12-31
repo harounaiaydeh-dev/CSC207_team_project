@@ -39,7 +39,8 @@ class RiskPresenterTest {
     RiskState state = viewModel.getState();
     assertEquals("1.00", state.getBeta());
     assertEquals("-10.4%", state.getMaxDrawdown());
-    assertEquals("S&P 500: -10.4%", state.getMaxDrawdownNote());
+    assertEquals("-10.4%", state.getMaxDrawdownNote());
+    assertEquals("You swing about as much as the market.", state.getHeadline());
     assertTrue(state.getSummary().contains("returned -5.0%"), state.getSummary());
     assertTrue(state.getSummary().contains("swung about as much as the S&P 500"));
     assertTrue(state.getSummary().contains("has not fully recovered yet"));
@@ -59,6 +60,8 @@ class RiskPresenterTest {
     assertEquals("", state.getBenchmarkName());
     assertTrue(state.getBenchmarkDrawdowns().isEmpty());
     assertFalse(state.getSummary().contains("swung"));
+    assertEquals("Your worst drop was 10.4%.", state.getHeadline());
+    assertEquals("-", state.getMaxDrawdownNote());
     assertFalse(state.getWarning().isEmpty());
   }
 
@@ -72,6 +75,16 @@ class RiskPresenterTest {
     assertEquals("0.0%", state.getMaxDrawdown());
     assertTrue(state.getSummary().contains("It never fell below an earlier high."));
     assertTrue(state.getSummary().contains("swung less than"));
+    assertEquals("You swing less than the market.", state.getHeadline());
+  }
+
+  @Test
+  void aBumpyPortfolioIsSaidToSwingMore() {
+    prices.put("AAPL", new double[] {100, 120, 90, 125, 85, 130, 80, 120, 90, 125, 85});
+    prices.put("SPY", UP_AND_DOWN);
+    measure("AAPL");
+
+    assertEquals("You swing more than the market.", viewModel.getState().getHeadline());
   }
 
   @Test

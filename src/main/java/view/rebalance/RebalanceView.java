@@ -24,7 +24,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import javax.swing.BorderFactory;
-import javax.swing.Box;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
@@ -36,12 +35,13 @@ import javax.swing.SwingUtilities;
 import javax.swing.table.DefaultTableModel;
 import view.common.AppStyle;
 import view.common.CardPanel;
+import view.common.CurrentCardPanel;
 import view.common.EmptyState;
 import view.common.NavIcon;
 import view.common.PageHeader;
-import view.common.PagePanel;
 import view.common.RoundedLabel;
 import view.common.SessionTask;
+import view.common.SplitPage;
 import view.common.StyledButton;
 import view.common.SwatchIcon;
 import view.common.TableStyle;
@@ -77,6 +77,8 @@ public class RebalanceView extends JPanel {
   private static final String EMPTY_CARD = "empty";
   private static final String TRADES_CARD = "trades";
   private static final String NO_TRADES_CARD = "noTrades";
+  private static final String QUESTION = "Is your mix still on target?";
+  private static final String SUBTITLE = "Plan the trades that bring it back";
   private static final String NO_RESULTS = "Enter your target mix, then press Plan rebalance.";
   private static final String LOGGED_OUT = "Log in to plan a rebalance of your portfolio.";
 
@@ -102,6 +104,7 @@ public class RebalanceView extends JPanel {
   private final JTextArea verdictText = new JTextArea();
   private final JLabel warningLabel = RoundedLabel.banner();
 
+  private final PageHeader header = new PageHeader(QUESTION, SUBTITLE, userLabel);
   private final DefaultTableModel driftModel = readOnlyModel(DRIFT_COLUMNS);
   private final JTable driftTable = new JTable(driftModel);
   private final DefaultTableModel classTradeModel = readOnlyModel(CLASS_TRADE_COLUMNS);
@@ -117,7 +120,7 @@ public class RebalanceView extends JPanel {
   private final JLabel emptyLabel = new JLabel(NO_RESULTS);
   private final Map<JButton, double[]> presets = new LinkedHashMap<>();
   private final CardLayout resultCards = new CardLayout();
-  private final JPanel resultArea = new JPanel(resultCards);
+  private final JPanel resultArea = new CurrentCardPanel(resultCards);
 
   /** The drift rows on screen, so the renderer can colour each status. */
   private List<DriftTableRow> shownDriftRows = new ArrayList<>();
@@ -142,27 +145,19 @@ public class RebalanceView extends JPanel {
     for (int i = 0; i < targetFields.length; i++) {
       targetFields[i] = new JTextField(5);
     }
-    setBackground(AppStyle.PAGE);
-    setBorder(BorderFactory.createEmptyBorder(20, 24, 24, 24 - PagePanel.GUTTER));
+    setOpaque(false);
     nameComponents();
-
-    JPanel top = new JPanel(new GridBagLayout());
-    top.setOpaque(false);
+    JPanel banner = new JPanel(new GridBagLayout());
+    banner.setOpaque(false);
     GridBagConstraints c = new GridBagConstraints();
-    c.gridx = 0;
     c.weightx = 1;
     c.fill = GridBagConstraints.HORIZONTAL;
-    c.insets = new Insets(0, 0, 16, PagePanel.GUTTER);
-    top.add(
-        new PageHeader(
-            "Rebalance",
-            "Plan the trades that bring your portfolio back to your target mix",
-            userLabel),
-        c);
-    top.add(buildForm(), c);
-    add(top, BorderLayout.NORTH);
+    c.insets = new Insets(4, SplitPage.EDGE, 6, SplitPage.EDGE);
+    messageLabel.setVisible(false);
+    banner.add(messageLabel, c);
+    add(banner, BorderLayout.NORTH);
 
-    final JPanel emptyPage =
+    JPanel introduction =
         EmptyState.page(
             NavIcon.REBALANCE,
             "Get back to your target mix",
@@ -170,10 +165,13 @@ public class RebalanceView extends JPanel {
             "How far each asset class has drifted",
             "What to buy and sell",
             "Nothing is traded for you");
-    resultArea.setOpaque(false);
-    resultArea.add(buildResults().inScrollPane(), RESULTS_CARD);
-    resultArea.add(emptyPage, EMPTY_CARD);
-    add(resultArea, BorderLayout.CENTER);
+    resultArea.add(buildResults(), RESULTS_CARD);
+    resultArea.add(introduction, EMPTY_CARD);
+    JPanel main = new JPanel(new BorderLayout());
+    main.setOpaque(false);
+    main.add(header, BorderLayout.NORTH);
+    main.add(resultArea, BorderLayout.CENTER);
+    add(new SplitPage(main, List.of(buildForm())).inScrollPane(), BorderLayout.CENTER);
 
     planButton.addActionListener(e -> plan());
     resetButton.addActionListener(
@@ -259,6 +257,7 @@ public class RebalanceView extends JPanel {
       userLabel.setText("Not signed in");
       emptyLabel.setText(LOGGED_OUT);
     }
+    header.setText(QUESTION, SUBTITLE);
     resultCards.show(resultArea, EMPTY_CARD);
   }
 
@@ -330,6 +329,8 @@ public class RebalanceView extends JPanel {
     verdictBadge.setText(needed ? "Rebalancing needed" : "On target");
     verdictBadge.setForeground(needed ? AppStyle.WARNING_TEXT : AppStyle.SUCCESS_TEXT);
     verdictBadge.setBackground(needed ? AppStyle.WARNING_BACKGROUND : AppStyle.SUCCESS_BACKGROUND);
+    header.setText(
+        needed ? "Time to rebalance." : "You are on target.", "Your mix against your targets");
     verdictText.setText(state.getMessage());
     warningLabel.setText(state.getWarning());
     warningLabel.setVisible(!state.getWarning().isEmpty());
@@ -436,62 +437,66 @@ public class RebalanceView extends JPanel {
   // ---- building the layout ----
 
   private JPanel buildForm() {
-    final CardPanel card = new CardPanel(new BorderLayout(0, 12));
     JPanel titleRow = new JPanel(new BorderLayout());
     titleRow.setOpaque(false);
-    JLabel title = new JLabel("Target allocation");
-    title.setFont(AppStyle.CARD_TITLE);
-    title.setForeground(AppStyle.TEXT);
-    title.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 8));
-    JPanel leftHeader =
-        AppStyle.row(
-            8,
-            List.of(
-                title,
-                presetChip("Balanced", 60, 30, 0, 10),
-                presetChip("60/40", 60, 40, 0, 0),
-                presetChip("Growth", 80, 15, 0, 5),
-                presetChip("Conservative", 30, 50, 0, 20)));
-    titleRow.add(leftHeader, BorderLayout.WEST);
     totalLabel.setFont(AppStyle.SMALL_BOLD);
-    totalLabel.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 8));
+    totalLabel.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 4));
+    titleRow.add(AppStyle.cardTitle("Your targets"), BorderLayout.WEST);
     titleRow.add(totalLabel, BorderLayout.EAST);
-    card.add(titleRow, BorderLayout.NORTH);
+
+    JPanel chips = new JPanel(new GridLayout(2, 2, 8, 8));
+    chips.setOpaque(false);
+    chips.add(presetChip("Balanced", 60, 30, 0, 10));
+    chips.add(presetChip("60/40", 60, 40, 0, 0));
+    chips.add(presetChip("Growth", 80, 15, 0, 5));
+    chips.add(presetChip("Conservative", 30, 50, 0, 20));
+    JPanel targets = new JPanel(new GridLayout(0, 2, 10, 10));
+    targets.setOpaque(false);
+    for (int i = 0; i < targetFields.length; i++) {
+      JLabel label = AppStyle.caption(CLASS_LABELS[i] + " (%)");
+      label.setIcon(new SwatchIcon(AppStyle.colourFor(CLASS_NAMES[i])));
+      label.setIconTextGap(6);
+      targetFields[i].setToolTipText("Target percentage for " + CLASS_LABELS[i] + " (0–100)");
+      targets.add(labelled(label, targetFields[i]));
+    }
+    thresholdField.setToolTipText(
+        "Rebalance only when an asset class drifts by at least this percentage");
+    JPanel buttons = new JPanel(new BorderLayout(8, 0));
+    buttons.setOpaque(false);
+    buttons.add(planButton, BorderLayout.CENTER);
+    buttons.add(resetButton, BorderLayout.EAST);
 
     JPanel fields = new JPanel(new GridBagLayout());
     fields.setOpaque(false);
     GridBagConstraints c = new GridBagConstraints();
-    c.anchor = GridBagConstraints.LAST_LINE_START;
+    c.gridx = 0;
+    c.weightx = 1;
     c.fill = GridBagConstraints.HORIZONTAL;
-    for (int i = 0; i < targetFields.length; i++) {
-      JLabel label = addLabelledField(fields, c, i, CLASS_LABELS[i] + " (%)", targetFields[i]);
-      label.setIcon(new SwatchIcon(AppStyle.colourFor(CLASS_NAMES[i])));
-      label.setIconTextGap(6);
-      targetFields[i].setToolTipText("Target percentage for " + CLASS_LABELS[i] + " (0–100)");
-    }
-    addLabelledField(fields, c, targetFields.length, "Drift threshold (%)", thresholdField);
-    thresholdField.setToolTipText(
-        "Rebalance only when an asset class drifts by at least this percentage");
-    JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
-    buttons.setOpaque(false);
-    buttons.add(planButton);
-    buttons.add(Box.createHorizontalStrut(8));
-    buttons.add(resetButton);
-    c.gridx = targetFields.length + 1;
-    c.gridy = 1;
-    c.weightx = 0;
-    c.insets = new Insets(0, 0, 0, 0);
+    c.insets = new Insets(0, 0, 14, 0);
+    fields.add(chips, c);
+    fields.add(targets, c);
+    fields.add(labelled(AppStyle.caption("Drift threshold (%)"), thresholdField), c);
+    c.insets = new Insets(2, 0, 0, 0);
     fields.add(buttons, c);
+    CardPanel card = new CardPanel(new BorderLayout(0, 12));
+    card.add(titleRow, BorderLayout.NORTH);
     card.add(fields, BorderLayout.CENTER);
-
-    messageLabel.setVisible(false);
-    card.add(messageLabel, BorderLayout.SOUTH);
     return card;
   }
 
-  private PagePanel buildResults() {
+  private static JPanel labelled(JLabel label, JComponent field) {
+    label.setLabelFor(field);
+    AppStyle.styleField(field);
+    JPanel block = new JPanel(new BorderLayout(0, 5));
+    block.setOpaque(false);
+    block.add(label, BorderLayout.NORTH);
+    block.add(field, BorderLayout.CENTER);
+    return block;
+  }
+
+  private JPanel buildResults() {
     // Three summary cards in a row.
-    JPanel stats = new JPanel(new GridLayout(1, 3, 16, 0));
+    JPanel stats = new JPanel(new GridLayout(1, 3, SplitPage.GAP, 0));
     stats.setOpaque(false);
     stats.add(
         AppStyle.statCard(
@@ -500,7 +505,7 @@ public class RebalanceView extends JPanel {
         AppStyle.statCard(
             AppStyle.caption("Drift threshold"),
             thresholdLabel,
-            new JLabel("Allowed distance from target")));
+            new JLabel("Allowed on either side")));
     stats.add(
         AppStyle.statCard(
             AppStyle.caption("Outside their range"), classesToAdjustLabel, classesToAdjustNote));
@@ -575,12 +580,13 @@ public class RebalanceView extends JPanel {
     tradeArea.add(noTradesLabel, NO_TRADES_CARD);
     tradesCard.add(tradeArea, BorderLayout.CENTER);
 
-    final PagePanel results = new PagePanel(new GridBagLayout());
+    final JPanel results = new JPanel(new GridBagLayout());
+    results.setOpaque(false);
     GridBagConstraints c = new GridBagConstraints();
     c.gridx = 0;
     c.weightx = 1;
     c.fill = GridBagConstraints.HORIZONTAL;
-    c.insets = new Insets(0, 0, 16, 0);
+    c.insets = new Insets(0, 0, SplitPage.GAP, 0);
     results.add(stats, c);
     results.add(verdict, c);
     results.add(driftCard, c);
@@ -599,9 +605,7 @@ public class RebalanceView extends JPanel {
   }
 
   private static JLabel cardTitle(String text, JComponent describes) {
-    JLabel title = new JLabel(text);
-    title.setFont(AppStyle.CARD_TITLE);
-    title.setForeground(AppStyle.TEXT);
+    JLabel title = AppStyle.cardTitle(text);
     title.setLabelFor(describes);
     return title;
   }
@@ -612,22 +616,6 @@ public class RebalanceView extends JPanel {
     table.setFocusable(false);
     table.setRowSelectionAllowed(false);
     table.getTableHeader().setResizingAllowed(false);
-  }
-
-  private static JLabel addLabelledField(
-      JPanel panel, GridBagConstraints c, int column, String text, JComponent field) {
-    JLabel label = AppStyle.caption(text);
-    label.setLabelFor(field);
-    AppStyle.styleField(field);
-    c.gridx = column;
-    c.weightx = 1.0;
-    c.gridy = 0;
-    c.insets = new Insets(0, 0, 4, 12);
-    panel.add(label, c);
-    c.gridy = 1;
-    c.insets = new Insets(0, 0, 0, 12);
-    panel.add(field, c);
-    return label;
   }
 
   private static DefaultTableModel readOnlyModel(String[] columns) {

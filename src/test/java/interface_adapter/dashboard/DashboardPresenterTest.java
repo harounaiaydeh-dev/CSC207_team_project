@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import entity.TransactionType;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -90,6 +91,9 @@ class DashboardPresenterTest {
     assertEquals("-$100.00 (-6.7%)", state.getHoldingTable().get(1).getGainLoss());
     // Cost 1500 + 1500 = 3000, value 3300.
     assertEquals("+$300.00 (+10.0%)", state.getTotalGain());
+    assertEquals(List.of("AAPL", "BND"), new ArrayList<>(state.getGainPercentages().keySet()));
+    assertEquals(26.67, state.getGainPercentages().get("AAPL"), 0.01);
+    assertEquals(-6.67, state.getGainPercentages().get("BND"), 0.01);
 
     TransactionTableRow trade = state.getTransactionTable().get(0);
     assertEquals("t1", trade.getId());
@@ -103,6 +107,24 @@ class DashboardPresenterTest {
     assertEquals("3", DashboardPresenter.formatQuantity(3.0000001000000003));
     assertEquals("2.5", DashboardPresenter.formatQuantity(2.5));
     assertEquals("<0.0001", DashboardPresenter.formatQuantity(0.0000001));
+  }
+
+  @Test
+  void gainsAreRankedFromBestToWorstWithoutCash() {
+    DashboardViewModel viewModel = new DashboardViewModel();
+    List<HoldingSummary> holdings =
+        List.of(
+            new HoldingSummary("AAPL", "STOCK", 10, 100, 1000, 150),
+            new HoldingSummary("CASH", "CASH", 500, 1, 500, 1),
+            new HoldingSummary("BND", "BOND", 20, 80, 1600, 75));
+
+    new DashboardPresenter(viewModel)
+        .prepareSuccessView(
+            new AddTransactionOutputData(3100, Map.of(), holdings, List.of(), "", List.of()));
+
+    assertEquals(
+        List.of("BND", "AAPL"),
+        new ArrayList<>(viewModel.getState().getGainPercentages().keySet()));
   }
 
   @Test

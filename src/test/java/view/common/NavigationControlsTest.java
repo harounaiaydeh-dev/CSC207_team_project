@@ -17,18 +17,18 @@ import javax.swing.JTabbedPane;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 
-/** Checks the side bar and the segmented picker, which replace Swing's own tabs and drop-downs. */
+/** Checks the top bar and the segmented picker, which replace Swing's own tabs and drop-downs. */
 class NavigationControlsTest {
   @Test
-  void sideBarLinksAndTabsStayInStep() throws Exception {
+  void topBarLinksAndTabsStayInStep() throws Exception {
     SwingUtilities.invokeAndWait(
         () -> {
           JTabbedPane tabs = new JTabbedPane();
           tabs.addTab("One", new JPanel());
           tabs.addTab("Two", new JPanel());
-          SideBar sideBar = new SideBar(new JLabel("user"));
-          sideBar.navigate(tabs, NavIcon.DASHBOARD, NavIcon.LOOKUP);
-          List<JButton> links = buttons(sideBar);
+          TopBar topBar = new TopBar(new JLabel("user"));
+          topBar.navigate(tabs);
+          List<JButton> links = buttons(topBar);
           assertEquals(2, links.size());
           assertEquals("One", links.get(0).getText());
           assertEquals("Current screen", descriptionOf(links.get(0)));
@@ -96,7 +96,8 @@ class NavigationControlsTest {
 
   @Test
   void bundledFontsLoad() {
-    assertTrue(AppStyle.BASE.getFamily().startsWith("Inter"), AppStyle.BASE.getFamily());
+    assertTrue(AppStyle.BASE.getFamily().startsWith("Outfit"), AppStyle.BASE.getFamily());
+    assertTrue(AppStyle.NUMBER.getFamily().startsWith("IBM Plex Mono"));
   }
 
   private static void press(SegmentedBox box, int x) {

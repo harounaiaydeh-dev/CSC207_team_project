@@ -112,12 +112,12 @@ src/main/java/
   view/                StockLookupView, StockPriceChart,
                        TickerSuggestions
     common/            AppTheme and AppStyle (colours, fonts),
-                       SideBar, PageHeader, CardPanel,
+                       TopBar, PageHeader, CardPanel,
                        TableStyle, SegmentedBox, ...
     account/  dashboard/  performance/  rebalance/  risk/
   app/                 Main (entry point), wiring
 src/main/resources/
-  fonts/               Inter (SIL Open Font License)
+  fonts/               Outfit and IBM Plex Mono (SIL Open Font License)
 src/test/java/         mirrors the packages above
 ```
 
@@ -157,7 +157,7 @@ Interactors depend only on these interfaces so tests can use in-memory stubs.
 
 1. Use Java 11 or newer and Maven. Configure the API key or import authorized observations as described below.
 2. Run `mvn compile exec:java`.
-3. Sign up or log in, then use the side bar to move between the four features:
+3. Sign up or log in, then use the links at the top to move between the features. The background is green while your holdings are up overall and red while they are down:
    - **Dashboard (UC2):** Add buy/sell transactions and cash deposits/withdrawals, view total value and how it has changed (1M to All), asset-class allocation, average cost and gain/loss, and delete mistaken trades from the History tab.
    - **Stock Lookup (UC3):** Search a ticker such as `AAPL`, `MSFT`, `BND`, or `GLD`, view its price chart, and click **Add to portfolio** to record a buy in your signed-in account's portfolio.
    - **Performance (UC4):** Compare your portfolio's nominal and inflation-adjusted returns against the S&P 500 (`SPY`), S&P/TSX 60 (`XIU`), and CPI inflation.

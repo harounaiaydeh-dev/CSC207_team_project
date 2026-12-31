@@ -17,6 +17,7 @@ import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
+import java.awt.font.TextAttribute;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.LocalDate;
@@ -24,6 +25,7 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Pattern;
 import javax.swing.AbstractButton;
 import javax.swing.BorderFactory;
@@ -34,6 +36,7 @@ import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
+import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
@@ -44,51 +47,65 @@ import javax.swing.plaf.basic.BasicButtonUI;
  * can be changed in one place.
  */
 public final class AppStyle {
-  public static final Color PAGE = new Color(0x0B0C10);
-  public static final Color CARD = new Color(0x14161B);
-  public static final Color CARD_TOP = new Color(0x1A1D24);
-  public static final Color CARD_BORDER = new Color(0x262A33);
+  public static final Color PAGE = new MoodColour(0x020605, 0x080304);
+  public static final Color CARD = new MoodColour(0x07100C, 0x12080A);
+
+  /** Thin lines inside a card, such as between the rows of a table. */
+  public static final Color CARD_BORDER = new MoodColour(0x1F2A25, 0x2C1E21);
 
   /** A step lighter than a card, for things that sit on one: fields, chips and tooltips. */
-  public static final Color RAISED = new Color(0x1F232B);
+  public static final Color RAISED = new MoodColour(0x17201C, 0x211619);
 
-  public static final Color RAISED_HOVER = new Color(0x2A2F39);
-  public static final Color TEXT = new Color(0xF3F4F7);
-  public static final Color MUTED = new Color(0x979DAA);
-  public static final Color ACCENT = new Color(0x4FE0AE);
-  public static final Color ACCENT_HOVER = new Color(0x74EBC3);
-  public static final Color ACCENT_DARK = new Color(0x35BE90);
+  public static final Color RAISED_HOVER = new MoodColour(0x25322C, 0x35242A);
+  public static final Color TEXT = new Color(0xF4F8F6);
+  public static final Color MUTED = new MoodColour(0xA3AFA9, 0xB5A6A8);
+
+  /** Quieter text placed straight on the background, where {@link #MUTED} would be too dark. */
+  public static final Color SOFT = new MoodColour(0xD3E2DA, 0xF0D9DB);
+
+  public static final Color ACCENT = new MoodColour(0x3DF5A4, 0xFF7A86);
+  public static final Color ACCENT_HOVER = new MoodColour(0x7DF9C2, 0xFF9DA6);
+  public static final Color ACCENT_DARK = new MoodColour(0x27CB85, 0xE65F6C);
 
   /** Text placed on top of the accent colour. */
-  public static final Color ON_ACCENT = new Color(0x05251A);
+  public static final Color ON_ACCENT = new MoodColour(0x04140B, 0x23040A);
 
-  public static final Color FIELD_BORDER = new Color(0x343944);
-  public static final Color DISABLED_BACKGROUND = new Color(0x1B1E25);
-  public static final Color DISABLED_TEXT = new Color(0x656B78);
-  public static final Color TABLE_SELECTION = new Color(0x2B2A45);
+  public static final Color FIELD_BORDER = new MoodColour(0x2F3D36, 0x45303A);
+  public static final Color DISABLED_BACKGROUND = new MoodColour(0x101814, 0x1A1114);
+  public static final Color DISABLED_TEXT = new MoodColour(0x6D7A73, 0x84727A);
+  public static final Color TABLE_SELECTION = new MoodColour(0x15372A, 0x43202A);
 
-  public static final Color ERROR_TEXT = new Color(0xFF8598);
-  public static final Color ERROR_BACKGROUND = new Color(0x3A1C25);
-  public static final Color SUCCESS_TEXT = new Color(0x5BE3B3);
-  public static final Color SUCCESS_BACKGROUND = new Color(0x12322A);
+  // Gains are always green and losses always red, whatever the mood.
+  public static final Color ERROR_TEXT = new Color(0xFF7F93);
+  public static final Color ERROR_BACKGROUND = new Color(0x3A1420);
+  public static final Color SUCCESS_TEXT = new Color(0x3DF5A4);
+  public static final Color SUCCESS_BACKGROUND = new Color(0x0C3222);
   public static final Color WARNING_TEXT = new Color(0xF5C669);
-  public static final Color WARNING_BACKGROUND = new Color(0x37290F);
+  public static final Color WARNING_BACKGROUND = new Color(0x33270C);
 
-  /** The main line of every chart, and the glow behind the log-in screen. */
-  public static final Color SERIES_MAIN = new Color(0x8671F5);
+  /** The main line of every chart; charts are drawn straight on the glowing background. */
+  public static final Color SERIES_MAIN = Color.WHITE;
 
-  public static final Color SERIES_COMPARE = new Color(0xC98F1B);
-  public static final Color SERIES_CONTEXT = new Color(0x8A93A6);
-  public static final Color GLOW = new Color(0xD65F9E);
+  public static final Color SERIES_COMPARE = new Color(0xFFE08A);
+  public static final Color SERIES_CONTEXT = new Color(0xC6D3E6);
 
-  public static final Font BASE = loadFont("Inter-Regular.ttf", Font.PLAIN, 13f);
-  public static final Font BASE_BOLD = loadFont("Inter-SemiBold.ttf", Font.BOLD, 13f);
-  public static final Font SMALL = BASE.deriveFont(12f);
-  public static final Font SMALL_BOLD = BASE_BOLD.deriveFont(12f);
-  public static final Font TITLE = loadFont("Inter-Bold.ttf", Font.BOLD, 24f);
-  public static final Font CARD_TITLE = BASE_BOLD.deriveFont(15f);
-  public static final Font BIG_NUMBER = BASE_BOLD.deriveFont(28f);
-  public static final Font HERO_NUMBER = BASE_BOLD.deriveFont(40f);
+  /** Words, in Outfit. */
+  public static final Font BASE = loadFont("Outfit-Regular.ttf", Font.PLAIN, 14f);
+
+  public static final Font BASE_BOLD = loadFont("Outfit-SemiBold.ttf", Font.BOLD, 14f);
+  public static final Font SMALL = BASE.deriveFont(13f);
+  public static final Font SMALL_BOLD = BASE_BOLD.deriveFont(13f);
+  private static final Font MEDIUM = loadFont("Outfit-Medium.ttf", Font.PLAIN, 16f);
+  public static final Font CARD_TITLE = MEDIUM;
+  public static final Font LEAD = MEDIUM.deriveFont(18f);
+  public static final Font BIG_NUMBER = tight(MEDIUM, 28f);
+  public static final Font TITLE = tight(MEDIUM, 46f);
+  public static final Font HERO_NUMBER = tight(MEDIUM, 92f);
+
+  /** Numbers in tables and fields, in IBM Plex Mono so their digits line up. */
+  public static final Font NUMBER = loadFont("IBMPlexMono-Regular.ttf", Font.PLAIN, 13f);
+
+  public static final Font NUMBER_BOLD = loadFont("IBMPlexMono-Medium.ttf", Font.BOLD, 13f);
 
   private static final String INVALID = "invalid";
   private static final DateTimeFormatter DATE_LABEL =
@@ -98,8 +115,8 @@ public final class AppStyle {
   private AppStyle() {}
 
   /**
-   * Loads one of the bundled Inter fonts, so the app looks the same on every computer. If the file
-   * cannot be read, Java's own sans-serif font is used instead.
+   * Loads one of the bundled fonts, so the app looks the same on every computer. If the file cannot
+   * be read, Java's own sans-serif font is used instead.
    */
   private static Font loadFont(String file, int fallbackStyle, float size) {
     try (InputStream data = AppStyle.class.getResourceAsStream("/fonts/" + file)) {
@@ -115,8 +132,13 @@ public final class AppStyle {
     return new Font(Font.SANS_SERIF, fallbackStyle, Math.round(size));
   }
 
+  /** Large text looks better with its letters slightly closer together. */
+  private static Font tight(Font font, float size) {
+    return font.deriveFont(size).deriveFont(Map.of(TextAttribute.TRACKING, -0.035f));
+  }
+
   /**
-   * Returns the font to use for text the user typed, such as a username. Inter has no glyphs for
+   * Returns the font to use for text the user typed, such as a username. Outfit has no glyphs for
    * some scripts (Arabic or Chinese, for example), and Java's own font does.
    */
   public static Font fontFor(Font preferred, String text) {
@@ -139,33 +161,57 @@ public final class AppStyle {
   }
 
   /**
-   * Returns the colour for an asset class. Stocks, bonds and commodities stay distinguishable for
-   * colour-blind users on the dark cards, and cash is a neutral grey; every colour is also labelled
-   * with text, so colour is never the only way to tell them apart.
+   * Returns the colour for an asset class, which is the same in either mood. Every colour is also
+   * labelled with text, so colour is never the only way to tell them apart.
    */
   public static Color colourFor(String assetClass) {
     switch (assetClass) {
       case "STOCK":
-        return SERIES_MAIN;
+        return new Color(0x3DF5A4);
       case "BOND":
-        return new Color(0x1FA3C9);
+        return new Color(0x1BB5C7);
       case "COMMODITY":
-        return SERIES_COMPARE;
+        return new Color(0xF2D16B);
       case "CASH":
-        return SERIES_CONTEXT;
+        return new Color(0x8FA39A);
       default:
-        return GLOW;
+        return new Color(0xC79BFF);
     }
   }
 
   /** A small grey caption, used above fields and inside cards. */
   public static JLabel caption(String text) {
     JLabel label = new JLabel(text);
-    label.setFont(SMALL_BOLD);
+    label.setFont(SMALL);
     label.setForeground(MUTED);
     // Text can come out slightly wider than measured on high-resolution screens.
     label.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 4));
     return label;
+  }
+
+  /** The heading of a card. */
+  public static JLabel cardTitle(String text) {
+    JLabel title = new JLabel(text);
+    title.setFont(CARD_TITLE);
+    title.setForeground(TEXT);
+    // Text can come out slightly wider than measured on high-resolution screens.
+    title.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 8));
+    return title;
+  }
+
+  /** Text that wraps onto as many lines as it needs. */
+  public static JTextArea paragraph(String text, Font font) {
+    JTextArea area = new JTextArea(text);
+    area.setFont(font);
+    area.setForeground(TEXT);
+    area.setEditable(false);
+    area.setFocusable(false);
+    area.setOpaque(false);
+    area.setLineWrap(true);
+    area.setWrapStyleWord(true);
+    // Text can come out slightly wider than measured on high-resolution screens.
+    area.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 14));
+    return area;
   }
 
   /** Lines components up in a row, centred vertically, with the given gap between them. */
@@ -187,7 +233,7 @@ public final class AppStyle {
 
   /** A card with a small caption, a big number and a grey note, one above the other. */
   public static CardPanel statCard(JLabel caption, JLabel value, JLabel note) {
-    final CardPanel card = new CardPanel(new BorderLayout(0, 6));
+    final CardPanel card = new CardPanel(new BorderLayout(0, 4));
     value.setFont(BIG_NUMBER);
     value.setForeground(TEXT);
     note.setFont(SMALL);
@@ -199,7 +245,7 @@ public final class AppStyle {
   }
 
   /** Height shared by text fields and drop-downs so the form lines up. */
-  public static final int FIELD_HEIGHT = 38;
+  public static final int FIELD_HEIGHT = 40;
 
   /** Gives a text field or drop-down a rounded dark background and a common height. */
   public static void styleField(JComponent field) {
@@ -219,10 +265,13 @@ public final class AppStyle {
       } else {
         text.setUI(new RoundedFields.TextUi());
       }
-      text.setBorder(BorderFactory.createEmptyBorder(5, 12, 5, 12));
+      if (!(field instanceof JPasswordField)) {
+        text.setFont(NUMBER);
+      }
+      text.setBorder(BorderFactory.createEmptyBorder(5, 11, 5, 8));
       text.setCaretColor(ACCENT);
       text.setDisabledTextColor(DISABLED_TEXT);
-      text.setSelectionColor(withAlpha(SERIES_MAIN, 150));
+      text.setSelectionColor(TABLE_SELECTION);
       text.setSelectedTextColor(TEXT);
       onTextChange(
           text,
@@ -282,7 +331,7 @@ public final class AppStyle {
           @Override
           public void setSelected(boolean selected) {
             super.setSelected(selected);
-            setForeground(selected ? PAGE : TEXT);
+            setForeground(selected ? ON_ACCENT : TEXT);
           }
 
           @Override
@@ -293,15 +342,15 @@ public final class AppStyle {
             if (!isEnabled()) {
               g2.setColor(DISABLED_BACKGROUND);
             } else if (isSelected()) {
-              g2.setColor(TEXT);
+              g2.setColor(ACCENT);
             } else {
               g2.setColor(active ? RAISED_HOVER : RAISED);
             }
             int arc = getHeight() - 1;
             g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, arc, arc);
             if (isFocusOwner()) {
-              g2.setColor(ACCENT);
-              g2.setStroke(new BasicStroke(isSelected() ? 2.5f : 1.5f));
+              g2.setColor(isSelected() ? TEXT : ACCENT);
+              g2.setStroke(new BasicStroke(1.5f));
               g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, arc, arc);
             }
             g2.dispose();
@@ -312,6 +361,39 @@ public final class AppStyle {
     button.setFont(SMALL_BOLD);
     button.setForeground(TEXT);
     button.setBorder(BorderFactory.createEmptyBorder(6, 12, 6, 12));
+    return button;
+  }
+
+  /** Creates a heading that is also a button, for switching between two views inside one card. */
+  public static JButton titleButton(String text) {
+    JButton button =
+        new JButton(text) {
+          @Override
+          public void setSelected(boolean selected) {
+            super.setSelected(selected);
+            setForeground(selected ? TEXT : MUTED);
+          }
+
+          @Override
+          protected void paintComponent(Graphics g) {
+            super.paintComponent(g);
+            Graphics2D g2 = (Graphics2D) g.create();
+            smooth(g2);
+            if (isSelected()) {
+              g2.setColor(ACCENT);
+              g2.fillRoundRect(0, getHeight() - 3, getWidth() - 6, 3, 3, 3);
+            }
+            if (isFocusOwner()) {
+              g2.setColor(ACCENT);
+              g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 5, 10, 10);
+            }
+            g2.dispose();
+          }
+        };
+    makeFlat(button);
+    button.setFont(CARD_TITLE);
+    button.setForeground(MUTED);
+    button.setBorder(BorderFactory.createEmptyBorder(0, 0, 7, 6));
     return button;
   }
 

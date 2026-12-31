@@ -14,6 +14,7 @@ public class DashboardState {
   private Map<String, Double> allocationPercentages = new LinkedHashMap<>();
   private List<TransactionTableRow> transactionTable = new ArrayList<>();
   private String totalGain = "";
+  private Map<String, Double> gainPercentages = new LinkedHashMap<>();
   private String warning = "";
   private String error = "";
 
@@ -102,5 +103,17 @@ public class DashboardState {
 
   public void setTotalGain(String totalGain) {
     this.totalGain = totalGain;
+  }
+
+  /**
+   * Returns how far each investment is up or down since it was bought, in percent, from the best to
+   * the worst. Cash is left out because its value never changes.
+   */
+  public Map<String, Double> getGainPercentages() {
+    return gainPercentages;
+  }
+
+  public void setGainPercentages(Map<String, Double> gainPercentages) {
+    this.gainPercentages = gainPercentages;
   }
 }

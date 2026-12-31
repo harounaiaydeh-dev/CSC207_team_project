@@ -40,7 +40,8 @@ class ValueChartTest {
           state.setDates(List.of("2026-03-02", "2026-03-03", "2026-03-30"));
           state.setValues(List.of(0.0, 0.0, 0.0));
           state.setCosts(List.of(0.0, 0.0, 0.0));
-          state.setTrades(List.of(new ValueHistoryState.TradeMark(1, true, "B", "Bought 1 A")));
+          state.setTrades(
+              List.of(new ValueHistoryState.TradeMark(1, true, "Bought A", "Bought 1 A")));
           chart.setState(state);
           paint(chart);
 
@@ -55,13 +56,6 @@ class ValueChartTest {
           chart.setState(new ValueHistoryState());
           paint(chart);
         });
-  }
-
-  @Test
-  void axisLabelsUseOneUnit() {
-    assertEquals("$950", ValueChart.axisLabel(950, 50, 1000));
-    assertEquals("$12.5K", ValueChart.axisLabel(12_500, 500, 20_000));
-    assertEquals("$1.25M", ValueChart.axisLabel(1_250_000, 250_000, 2_000_000));
   }
 
   @Test

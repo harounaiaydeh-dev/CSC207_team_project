@@ -1,14 +1,9 @@
 package view.account;
 
 import java.awt.BorderLayout;
-import java.awt.Color;
-import java.awt.Graphics;
-import java.awt.Graphics2D;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
-import java.awt.RadialGradientPaint;
-import java.awt.geom.Point2D;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComponent;
@@ -17,15 +12,16 @@ import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 import javax.swing.SwingConstants;
 import view.common.AppStyle;
+import view.common.Backdrop;
 import view.common.CardPanel;
 import view.common.NavIcon;
 
 /**
- * The shared layout of the log-in and sign-up screens: a card centred on a glowing dark page,
+ * The shared layout of the log-in and sign-up screens: a bubble centred on the glowing background,
  * holding the logo, a title, captioned fields, an error banner and two buttons. It only arranges
  * components; the views own them and their behaviour.
  */
-final class AccountForm extends JPanel {
+final class AccountForm extends Backdrop {
   private final JPanel rows = new JPanel(new GridBagLayout());
   private int nextRow;
 
@@ -37,19 +33,18 @@ final class AccountForm extends JPanel {
    */
   AccountForm(String title, String subtitle) {
     super(new GridBagLayout());
-    setBackground(AppStyle.PAGE);
     setBorder(BorderFactory.createEmptyBorder(24, 24, 24, 24));
 
     rows.setOpaque(false);
     CardPanel card = new CardPanel(new GridBagLayout());
-    card.setBorder(BorderFactory.createEmptyBorder(32, 34, 34, 34));
+    card.setBorder(BorderFactory.createEmptyBorder(30, 36, 36, 36));
     card.add(rows, fill(0, 0));
     // Centres the card on the page.
     add(card, new GridBagConstraints());
 
-    addRow(new JLabel(NavIcon.logo()), 18);
+    addRow(new JLabel(NavIcon.logo(44)), 18);
     JLabel heading = new JLabel(title, SwingConstants.CENTER);
-    heading.setFont(AppStyle.TITLE);
+    heading.setFont(AppStyle.TITLE.deriveFont(36f));
     heading.setForeground(AppStyle.TEXT);
     addRow(heading, 4);
 
@@ -59,33 +54,12 @@ final class AccountForm extends JPanel {
     addRow(caption, 26);
   }
 
-  /** Paints a soft violet and pink glow rising from the bottom of the page. */
-  @Override
-  protected void paintComponent(Graphics g) {
-    super.paintComponent(g);
-    Graphics2D g2 = (Graphics2D) g.create();
-    AppStyle.smooth(g2);
-    paintGlow(g2, 0.38, AppStyle.SERIES_MAIN, 120);
-    paintGlow(g2, 0.66, AppStyle.GLOW, 95);
-    g2.dispose();
-  }
-
-  private void paintGlow(Graphics2D g2, double across, Color colour, int strength) {
-    float radius = Math.max(1f, Math.max(getWidth(), getHeight()) * 0.55f);
-    g2.setPaint(
-        new RadialGradientPaint(
-            new Point2D.Double(getWidth() * across, getHeight() * 1.12),
-            radius,
-            new float[] {0f, 1f},
-            new Color[] {AppStyle.withAlpha(colour, strength), AppStyle.withAlpha(colour, 0)}));
-    g2.fillRect(0, 0, getWidth(), getHeight());
-  }
-
   /** Adds a field with a grey caption above it. */
   void addField(String caption, JComponent field) {
     JLabel label = AppStyle.caption(caption);
     label.setLabelFor(field);
     AppStyle.styleField(field);
+    field.setFont(AppStyle.BASE);
     addRow(label, 6);
     addRow(field, 14);
   }

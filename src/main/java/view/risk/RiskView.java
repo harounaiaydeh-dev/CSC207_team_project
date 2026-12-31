@@ -12,7 +12,6 @@ import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
-import java.awt.GridLayout;
 import java.awt.Insets;
 import java.awt.Rectangle;
 import java.awt.event.ComponentAdapter;
@@ -32,14 +31,16 @@ import javax.swing.plaf.basic.BasicHTML;
 import javax.swing.text.View;
 import view.common.AppStyle;
 import view.common.CardPanel;
+import view.common.CompareTable;
+import view.common.CurrentCardPanel;
 import view.common.EmptyState;
 import view.common.LineIcon;
 import view.common.NavIcon;
 import view.common.PageHeader;
-import view.common.PagePanel;
 import view.common.RoundedLabel;
 import view.common.SegmentedBox;
 import view.common.SessionTask;
+import view.common.SplitPage;
 import view.common.StyledButton;
 
 /**
@@ -57,6 +58,11 @@ public class RiskView extends JPanel {
   private static final String NO_RESULTS = "Choose a range, then press Measure risk.";
   private static final String LOGGED_OUT = "Log in to measure your risk.";
   private static final String DEFAULT_RISK_FREE_RATE = "3";
+  private static final String QUESTION = "How risky is your portfolio?";
+  private static final String SUBTITLE = "How much it swings, and whether that paid off";
+
+  /** The most holdings whose comparison still fits in the narrow column. */
+  private static final int MOST_IN_COLUMN = 9;
 
   private final RiskController controller;
   private final RiskViewModel viewModel;
@@ -64,6 +70,8 @@ public class RiskView extends JPanel {
   private final SessionTask marketTask;
 
   private final JLabel userLabel = new JLabel(" ");
+  private final PageHeader header = new PageHeader(QUESTION, SUBTITLE, userLabel);
+  private final JPanel bannerArea = new JPanel(new BorderLayout());
   private final JComboBox<String> benchmarkBox = new JComboBox<>(BENCHMARK_NAMES);
   private final SegmentedBox rangeBox = new SegmentedBox("3M", "6M", "1Y", "All");
   private final JTextField riskFreeField = new JTextField(DEFAULT_RISK_FREE_RATE, 6);
@@ -78,17 +86,26 @@ public class RiskView extends JPanel {
   private final JLabel sharpeNote = new JLabel(" ");
   private final JLabel betaLabel = new JLabel("-");
   private final JLabel betaNote = new JLabel(" ");
-  private final JTextArea summaryText = new JTextArea();
+  private final JTextArea summaryText = AppStyle.paragraph("", AppStyle.BASE.deriveFont(16f));
   private final JLabel basisLabel = new JLabel(" ");
   private final DrawdownChart chart = new DrawdownChart();
   private final JLabel benchmarkLegend = new JLabel(" ");
+  private final JLabel benchmarkHeading = new JLabel(" ");
+  private final JPanel legend = buildLegend();
+  private final CardPanel measures = new CardPanel(new BorderLayout(0, 6));
+  private final CardPanel correlationCard = new CardPanel(new BorderLayout(0, 10));
+
+  /** Where the comparison of the holdings goes when there are too many for the column. */
+  private final JPanel wideArea = new JPanel(new BorderLayout());
+
+  private final JPanel narrowArea = new JPanel(new BorderLayout());
   private final CorrelationTable correlations = new CorrelationTable();
   private final JLabel correlationNote = new JLabel(" ");
   private final JPanel correlationScale = buildScale();
 
   private final JLabel emptyLabel = new JLabel(NO_RESULTS);
   private final CardLayout resultCards = new CardLayout();
-  private final JPanel resultArea = new JPanel(resultCards);
+  private final JPanel resultArea = new CurrentCardPanel(resultCards);
 
   /**
    * Creates the risk screen.
@@ -104,37 +121,35 @@ public class RiskView extends JPanel {
     this.session = session;
     marketTask = new SessionTask(session);
 
-    setBackground(AppStyle.PAGE);
-    setBorder(BorderFactory.createEmptyBorder(20, 24, 24, 24 - PagePanel.GUTTER));
+    setOpaque(false);
     nameComponents();
+    bannerArea.setOpaque(false);
+    bannerArea.setBorder(BorderFactory.createEmptyBorder(4, SplitPage.EDGE, 6, SplitPage.EDGE));
+    bannerArea.add(messageLabel, BorderLayout.CENTER);
+    bannerArea.addComponentListener(
+        new ComponentAdapter() {
+          @Override
+          public void componentResized(ComponentEvent e) {
+            fitBanner();
+          }
+        });
+    hideBanner();
+    add(bannerArea, BorderLayout.NORTH);
+    narrowArea.setOpaque(false);
+    wideArea.setOpaque(false);
+    buildMeasures();
+    buildCorrelations();
+    add(
+        new SplitPage(buildMain(), List.of(buildForm(), measures, narrowArea)).inScrollPane(),
+        BorderLayout.CENTER);
 
-    JPanel top = new JPanel(new GridBagLayout());
-    top.setOpaque(false);
-    GridBagConstraints c = new GridBagConstraints();
-    c.gridx = 0;
-    c.weightx = 1;
-    c.fill = GridBagConstraints.HORIZONTAL;
-    c.insets = new Insets(0, 0, 16, PagePanel.GUTTER);
-    top.add(
-        new PageHeader(
-            "Risk", "How much your portfolio swings, and whether it paid off", userLabel),
-        c);
-    top.add(buildForm(), c);
-    add(top, BorderLayout.NORTH);
-
-    final JPanel emptyPage =
-        EmptyState.page(
-            NavIcon.RISK,
-            "Find out how risky your portfolio is",
-            emptyLabel,
-            "How much it swings",
-            "Its worst drop",
-            "Which holdings move together");
-    resultArea.setOpaque(false);
-    resultArea.add(buildResults().inScrollPane(), RESULTS_CARD);
-    resultArea.add(emptyPage, EMPTY_CARD);
-    add(resultArea, BorderLayout.CENTER);
-
+    rangeBox.addActionListener(
+        e -> {
+          // Once there are results, picking another range updates them straight away.
+          if (measures.isVisible()) {
+            measure();
+          }
+        });
     measureButton.addActionListener(e -> measure());
     riskFreeField.addActionListener(e -> measure());
     viewModel.addPropertyChangeListener(
@@ -198,14 +213,15 @@ public class RiskView extends JPanel {
   /** Clears old results when someone logs in or out. */
   private void sessionChanged(LoggedInState state) {
     viewModel.setState(new RiskState());
+    showResults(false);
+    header.setText(QUESTION, SUBTITLE);
     benchmarkBox.setSelectedIndex(0);
     // Three months reuses the daily prices other screens have already saved.
     rangeBox.setSelectedIndex(0);
     riskFreeField.setText(DEFAULT_RISK_FREE_RATE);
-    messageLabel.setVisible(false);
+    hideBanner();
     userLabel.setText(state.isLoggedIn() ? "Signed in as " + state.getUsername() : "Not signed in");
     emptyLabel.setText(state.isLoggedIn() ? NO_RESULTS : LOGGED_OUT);
-    resultCards.show(resultArea, EMPTY_CARD);
   }
 
   // ---- displaying the state ----
@@ -215,11 +231,12 @@ public class RiskView extends JPanel {
       // Numbers for another range would be misleading next to this message.
       showBanner(state.getError(), true);
       emptyLabel.setText(NO_RESULTS);
-      resultCards.show(resultArea, EMPTY_CARD);
+      header.setText(QUESTION, SUBTITLE);
+      showResults(false);
       return;
     }
     if (state.getWarning().isEmpty()) {
-      messageLabel.setVisible(false);
+      hideBanner();
     } else {
       showBanner(AppStyle.withDateLabels(state.getWarning()), false);
     }
@@ -239,8 +256,12 @@ public class RiskView extends JPanel {
         state.getPortfolioDrawdowns(),
         state.getBenchmarkDrawdowns(),
         state.getBenchmarkName());
-    benchmarkLegend.setText(state.getBenchmarkName());
-    benchmarkLegend.setVisible(!state.getBenchmarkName().isEmpty());
+    String market = state.getBenchmarkName();
+    benchmarkLegend.setText(market);
+    benchmarkLegend.setVisible(!market.isEmpty());
+    benchmarkHeading.setText(market.isEmpty() ? "Market" : market);
+    header.setText(
+        state.getHeadline(), market.isEmpty() ? "Your risk" : "Your risk against the " + market);
 
     boolean comparable = state.getTickers().size() > 1;
     correlations.setData(state.getTickers(), state.getCorrelations());
@@ -248,11 +269,27 @@ public class RiskView extends JPanel {
     correlationScale.setVisible(comparable);
     correlationNote.setText(
         comparable
-            ? "Holdings that move independently spread your risk best"
-            : "Hold at least two investments to compare them");
-    resultCards.show(resultArea, RESULTS_CARD);
-    SwingUtilities.invokeLater(
-        () -> volatilityLabel.scrollRectToVisible(new Rectangle(0, 0, 1, 1)));
+            ? "Holdings that move independently spread your risk best."
+            : "Hold at least two investments to compare them.");
+    boolean fits = state.getTickers().size() <= MOST_IN_COLUMN;
+    (fits ? narrowArea : wideArea).add(correlationCard, BorderLayout.CENTER);
+    showResults(true);
+    SwingUtilities.invokeLater(() -> header.scrollRectToVisible(new Rectangle(0, 0, 1, 1)));
+  }
+
+  /** Switches between the results and the introduction. */
+  private void showResults(boolean results) {
+    resultCards.show(resultArea, results ? RESULTS_CARD : EMPTY_CARD);
+    legend.setVisible(results);
+    measures.setVisible(results);
+    correlationCard.setVisible(results);
+    revalidate();
+    repaint();
+  }
+
+  private void hideBanner() {
+    messageLabel.setVisible(false);
+    bannerArea.setVisible(false);
   }
 
   private void showBanner(String message, boolean error) {
@@ -262,6 +299,7 @@ public class RiskView extends JPanel {
     messageLabel.setForeground(error ? AppStyle.ERROR_TEXT : AppStyle.WARNING_TEXT);
     messageLabel.setBackground(error ? AppStyle.ERROR_BACKGROUND : AppStyle.WARNING_BACKGROUND);
     messageLabel.setVisible(true);
+    bannerArea.setVisible(true);
     fitBanner();
   }
 
@@ -283,33 +321,75 @@ public class RiskView extends JPanel {
 
   // ---- building the layout ----
 
+  /** The headline, the range picker, and the chart with a summary under it. */
+  private JPanel buildMain() {
+    rangeBox.setToolTipText("How far back to measure");
+    rangeBox.getAccessibleContext().setAccessibleName("Range");
+    JPanel controls = new JPanel(new BorderLayout(12, 0));
+    controls.setOpaque(false);
+    controls.setBorder(BorderFactory.createEmptyBorder(0, 12, 4, 0));
+    controls.add(legend, BorderLayout.CENTER);
+    controls.add(rangeBox, BorderLayout.EAST);
+    JPanel head = new JPanel(new BorderLayout());
+    head.setOpaque(false);
+    head.add(header, BorderLayout.NORTH);
+    head.add(controls, BorderLayout.CENTER);
+
+    CardPanel summary = new CardPanel(new BorderLayout(0, 8));
+    summary.add(AppStyle.cardTitle("In plain words"), BorderLayout.NORTH);
+    summary.add(summaryText, BorderLayout.CENTER);
+    JPanel notes = new JPanel(new BorderLayout(12, 0));
+    notes.setOpaque(false);
+    notes.add(quiet(new JLabel("Past risk does not predict future risk.")), BorderLayout.WEST);
+    notes.add(quiet(basisLabel), BorderLayout.EAST);
+    summary.add(notes, BorderLayout.SOUTH);
+    JPanel under = new JPanel(new BorderLayout(0, SplitPage.GAP));
+    under.setOpaque(false);
+    under.add(summary, BorderLayout.NORTH);
+    under.add(wideArea, BorderLayout.CENTER);
+    JPanel results = new JPanel(new BorderLayout(0, 10));
+    results.setOpaque(false);
+    results.add(chart, BorderLayout.CENTER);
+    results.add(under, BorderLayout.SOUTH);
+
+    JPanel introduction =
+        EmptyState.page(
+            NavIcon.RISK,
+            "Find out how risky your portfolio is",
+            emptyLabel,
+            "How much it swings",
+            "Its worst drop",
+            "Which holdings move together");
+    introduction.setBorder(BorderFactory.createEmptyBorder(8, 0, 0, 0));
+    resultArea.add(results, RESULTS_CARD);
+    resultArea.add(introduction, EMPTY_CARD);
+    JPanel main = new JPanel(new BorderLayout());
+    main.setOpaque(false);
+    main.add(head, BorderLayout.NORTH);
+    main.add(resultArea, BorderLayout.CENTER);
+    return main;
+  }
+
+  private JPanel buildLegend() {
+    return AppStyle.row(
+        18,
+        List.of(
+            legendItem(new JLabel("You"), DrawdownChart.PORTFOLIO_COLOUR, false),
+            legendItem(benchmarkLegend, DrawdownChart.BENCHMARK_COLOUR, true)));
+  }
+
   private JPanel buildForm() {
     benchmarkBox.setToolTipText("Market index to compare your portfolio with");
-    rangeBox.setToolTipText("How far back to measure");
     riskFreeField.setToolTipText(
         "What safe savings earn, such as a government Treasury bill. Used by the Sharpe ratio.");
     JPanel fields = new JPanel(new GridBagLayout());
     fields.setOpaque(false);
-    addField(fields, 0, "Compare with", benchmarkBox, 1.2);
-    addField(fields, 1, "Range", rangeBox, 1.2);
-    addField(fields, 2, "Risk-free rate (% a year)", riskFreeField, 0.6);
-    GridBagConstraints c = new GridBagConstraints();
-    c.gridx = 3;
-    c.gridy = 1;
-    c.insets = new Insets(0, 4, 0, 0);
-    fields.add(measureButton, c);
-
-    messageLabel.setVisible(false);
-    CardPanel card = new CardPanel(new BorderLayout(0, 14));
+    addField(fields, 0, "Compare with", benchmarkBox, 1.4);
+    addField(fields, 1, "Safe rate (% a year)", riskFreeField, 0.6);
+    CardPanel card = new CardPanel(new BorderLayout(0, 12));
+    card.add(AppStyle.cardTitle("Measure risk"), BorderLayout.NORTH);
     card.add(fields, BorderLayout.CENTER);
-    card.add(messageLabel, BorderLayout.SOUTH);
-    card.addComponentListener(
-        new ComponentAdapter() {
-          @Override
-          public void componentResized(ComponentEvent e) {
-            fitBanner();
-          }
-        });
+    card.add(measureButton, BorderLayout.SOUTH);
     return card;
   }
 
@@ -321,139 +401,97 @@ public class RiskView extends JPanel {
     GridBagConstraints c = new GridBagConstraints();
     c.gridx = column;
     c.weightx = weight;
-    c.anchor = GridBagConstraints.LINE_START;
     c.fill = GridBagConstraints.HORIZONTAL;
     c.gridy = 0;
-    c.insets = new Insets(0, 0, 4, 12);
+    c.insets = new Insets(0, column == 0 ? 0 : 10, 5, 0);
     panel.add(label, c);
     c.gridy = 1;
-    c.insets = new Insets(0, 0, 0, 12);
+    c.insets = new Insets(0, column == 0 ? 0 : 10, 0, 0);
     panel.add(field, c);
   }
 
-  private PagePanel buildResults() {
-    JPanel stats = new JPanel(new GridLayout(1, 4, 16, 0));
-    stats.setOpaque(false);
-    stats.add(
-        measureCard(
-            "Volatility",
-            volatilityLabel,
-            volatilityNote,
-            "How much your portfolio typically swings in a year. Higher means a bumpier ride."));
-    stats.add(
-        measureCard(
-            "Maximum drawdown",
-            drawdownLabel,
-            drawdownNote,
-            "The worst drop from a high point to the low point after it."));
-    stats.add(
-        measureCard(
-            "Sharpe ratio",
-            sharpeLabel,
-            sharpeNote,
-            "The return above the risk-free rate for each unit of risk. Higher is better, and below"
-                + " 0 means safe savings would have done better."));
-    stats.add(
-        measureCard(
-            "Beta",
-            betaLabel,
-            betaNote,
-            "How strongly you move with the market. 1 moves like the market, 0.5 half as much, and"
-                + " 0 independently."));
-
-    summaryText.setFont(AppStyle.BASE);
-    summaryText.setForeground(AppStyle.TEXT);
-    summaryText.setEditable(false);
-    summaryText.setFocusable(false);
-    summaryText.setOpaque(false);
-    summaryText.setLineWrap(true);
-    summaryText.setWrapStyleWord(true);
-    summaryText.setBorder(null);
-    CardPanel summary = new CardPanel(new BorderLayout());
-    summary.add(summaryText, BorderLayout.CENTER);
-
-    final PagePanel page = new PagePanel(new GridBagLayout());
-    GridBagConstraints c = new GridBagConstraints();
-    c.gridx = 0;
-    c.weightx = 1;
-    c.fill = GridBagConstraints.BOTH;
-    c.insets = new Insets(0, 0, 16, 0);
-    page.add(stats, c);
-    page.add(summary, c);
-    page.add(buildChartCard(), c);
-    page.add(buildCorrelationCard(), c);
-    JLabel footnote = new JLabel("Past risk does not predict future risk.");
-    footnote.setFont(AppStyle.SMALL);
-    footnote.setForeground(AppStyle.MUTED);
-    c.insets = new Insets(0, 4, 0, 0);
-    c.weighty = 1;
-    c.anchor = GridBagConstraints.NORTH;
-    c.fill = GridBagConstraints.HORIZONTAL;
-    page.add(footnote, c);
-    return page;
+  private void buildMeasures() {
+    CompareTable table = new CompareTable(new JLabel("You"), benchmarkHeading);
+    addMeasure(
+        table,
+        "Yearly swing",
+        "Volatility",
+        "How much your portfolio typically swings in a year. Higher means a bumpier ride.",
+        volatilityLabel,
+        volatilityNote);
+    addMeasure(
+        table,
+        "Worst drop",
+        "Maximum drawdown",
+        "The worst drop from a high point to the low point after it.",
+        drawdownLabel,
+        drawdownNote);
+    addMeasure(
+        table,
+        "Reward for the risk",
+        "Sharpe ratio",
+        "The return above the safe rate for each unit of risk. Higher is better, and below 0 means"
+            + " safe savings would have done better.",
+        sharpeLabel,
+        sharpeNote);
+    addMeasure(
+        table,
+        "Moves with the market",
+        "Beta",
+        "How strongly you move with the market. 1 moves like the market, 0.5 half as much, and 0"
+            + " independently.",
+        betaLabel,
+        betaNote);
+    measures.add(AppStyle.cardTitle("You against the market"), BorderLayout.NORTH);
+    measures.add(table, BorderLayout.CENTER);
   }
 
-  private static JPanel measureCard(String name, JLabel value, JLabel note, String explanation) {
-    CardPanel card = AppStyle.statCard(AppStyle.caption(name), value, note);
-    card.setToolTipText(explanation);
-    value.getAccessibleContext().setAccessibleDescription(name + ". " + explanation);
-    return card;
+  private static void addMeasure(
+      CompareTable table,
+      String name,
+      String technicalName,
+      String explanation,
+      JLabel value,
+      JLabel market) {
+    value
+        .getAccessibleContext()
+        .setAccessibleDescription(name + " (" + technicalName + "). " + explanation);
+    table.addRow(new JLabel(name), new JLabel(technicalName), explanation, value, market);
   }
 
-  private JPanel buildChartCard() {
-    JPanel legend =
-        AppStyle.row(
-            16,
-            List.of(
-                legendItem(new JLabel("Your portfolio"), DrawdownChart.PORTFOLIO_COLOUR),
-                legendItem(benchmarkLegend, DrawdownChart.BENCHMARK_COLOUR)));
-    CardPanel card = new CardPanel(new BorderLayout(0, 10));
-    card.add(heading("Drops from your highest value so far", basisLabel), BorderLayout.NORTH);
-    card.add(chart, BorderLayout.CENTER);
-    card.add(legend, BorderLayout.SOUTH);
-    return card;
-  }
-
-  private JPanel buildCorrelationCard() {
-    CardPanel card = new CardPanel(new BorderLayout(0, 12));
-    card.add(heading("Which holdings move together", correlationNote), BorderLayout.NORTH);
-    card.add(correlations, BorderLayout.CENTER);
-    card.add(correlationScale, BorderLayout.SOUTH);
-    return card;
+  private void buildCorrelations() {
+    JPanel head = new JPanel(new BorderLayout());
+    head.setOpaque(false);
+    head.add(AppStyle.cardTitle("Which holdings move together"), BorderLayout.WEST);
+    head.add(correlationScale, BorderLayout.EAST);
+    correlationCard.add(head, BorderLayout.NORTH);
+    correlationCard.add(correlations, BorderLayout.CENTER);
+    correlationCard.add(quiet(correlationNote), BorderLayout.SOUTH);
   }
 
   private static JPanel buildScale() {
-    JLabel opposite = new JLabel("-1 opposite");
-    JLabel together = new JLabel("1 together");
-    for (JLabel label : List.of(opposite, together)) {
-      label.setFont(AppStyle.SMALL);
-      label.setForeground(AppStyle.MUTED);
-      label.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 4));
-    }
-    return AppStyle.row(10, List.of(opposite, CorrelationTable.scale(), together));
+    JPanel scale =
+        AppStyle.row(
+            6, List.of(quiet(new JLabel("-1")), CorrelationTable.scale(), quiet(new JLabel("1"))));
+    scale.setToolTipText("-1 means always in opposite directions, 1 means always together");
+    return scale;
   }
 
-  private static JPanel heading(String text, JLabel note) {
-    JLabel title = new JLabel(text);
-    title.setFont(AppStyle.CARD_TITLE);
-    title.setForeground(AppStyle.TEXT);
-    note.setFont(AppStyle.SMALL);
-    note.setForeground(AppStyle.MUTED);
+  /** Small grey text inside a bubble. */
+  private static JLabel quiet(JLabel label) {
+    label.setFont(AppStyle.SMALL);
+    label.setForeground(AppStyle.MUTED);
     // Text can come out slightly wider than measured on high-resolution screens.
-    title.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 8));
-    note.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 8));
-    JPanel heading = new JPanel(new BorderLayout(16, 0));
-    heading.setOpaque(false);
-    heading.add(title, BorderLayout.WEST);
-    heading.add(note, BorderLayout.EAST);
-    return heading;
+    label.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 4));
+    return label;
   }
 
-  private static JLabel legendItem(JLabel label, Color colour) {
+  private static JLabel legendItem(JLabel label, Color colour, boolean dashed) {
     label.setFont(AppStyle.BASE);
     label.setForeground(AppStyle.TEXT);
-    label.setIcon(new LineIcon(colour, false));
+    label.setIcon(new LineIcon(colour, dashed));
     label.setIconTextGap(8);
+    label.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 4));
     return label;
   }
 

@@ -16,6 +16,7 @@ import java.awt.Insets;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 import javax.swing.BorderFactory;
@@ -30,13 +31,15 @@ import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import view.common.AppStyle;
 import view.common.CardPanel;
+import view.common.CompareTable;
+import view.common.CurrentCardPanel;
 import view.common.EmptyState;
 import view.common.LineIcon;
 import view.common.NavIcon;
 import view.common.PageHeader;
-import view.common.PagePanel;
 import view.common.RoundedLabel;
 import view.common.SessionTask;
+import view.common.SplitPage;
 import view.common.StyledButton;
 
 /**
@@ -62,6 +65,8 @@ public class PerformanceView extends JPanel {
   private static final String EMPTY_CARD = "empty";
   private static final String NO_RESULTS =
       "Choose a benchmark and a date range, then press Compare.";
+  private static final String QUESTION = "Are you beating the market?";
+  private static final String SUBTITLE = "Your returns next to a market index and inflation";
   private static final String LOGGED_OUT = "Log in to compare your portfolio's performance.";
 
   private final PerformanceController controller;
@@ -70,6 +75,7 @@ public class PerformanceView extends JPanel {
   private final SessionTask marketTask;
 
   private final JLabel userLabel = new JLabel(" ");
+  private final PageHeader header = new PageHeader(QUESTION, SUBTITLE, userLabel);
 
   private final JComboBox<String> benchmarkBox = new JComboBox<>(BENCHMARK_NAMES);
   private final JTextField startField = new JTextField(9);
@@ -85,7 +91,8 @@ public class PerformanceView extends JPanel {
   private final JLabel inflationLabel = new JLabel("-");
   private final JLabel benchmarkBadge = RoundedLabel.badge();
   private final JLabel inflationBadge = RoundedLabel.badge();
-  private final JTextArea summaryText = new JTextArea();
+  private final JTextArea summaryText = AppStyle.paragraph("", AppStyle.BASE.deriveFont(16f));
+  private final CardPanel returns = new CardPanel(new BorderLayout(0, 6));
   private final JLabel dateRangeLabel = new JLabel(" ");
   private final JLabel benchmarkLegend = new JLabel("Benchmark");
   private final ReturnChart chart = new ReturnChart();
@@ -93,7 +100,7 @@ public class PerformanceView extends JPanel {
   private final JLabel emptyLabel = new JLabel(NO_RESULTS);
   private final Map<JButton, Supplier<LocalDate>> rangeChips = new LinkedHashMap<>();
   private final CardLayout resultCards = new CardLayout();
-  private final JPanel resultArea = new JPanel(resultCards);
+  private final JPanel resultArea = new CurrentCardPanel(resultCards);
 
   /**
    * Creates the performance screen.
@@ -112,38 +119,21 @@ public class PerformanceView extends JPanel {
     this.loggedInViewModel = loggedInViewModel;
     marketTask = new SessionTask(loggedInViewModel);
 
-    setBackground(AppStyle.PAGE);
-    setBorder(BorderFactory.createEmptyBorder(20, 24, 24, 24 - PagePanel.GUTTER));
+    setOpaque(false);
     nameComponents();
-
-    JPanel top = new JPanel(new GridBagLayout());
-    top.setOpaque(false);
+    JPanel banner = new JPanel(new GridBagLayout());
+    banner.setOpaque(false);
     GridBagConstraints c = new GridBagConstraints();
-    c.gridx = 0;
     c.weightx = 1;
     c.fill = GridBagConstraints.HORIZONTAL;
-    c.insets = new Insets(0, 0, 16, PagePanel.GUTTER);
-    top.add(
-        new PageHeader(
-            "Performance",
-            "Compare your returns with a market index and with inflation",
-            userLabel),
-        c);
-    top.add(buildForm(), c);
-    add(top, BorderLayout.NORTH);
-
-    final JPanel emptyPage =
-        EmptyState.page(
-            NavIcon.PERFORMANCE,
-            "See how your portfolio measures up",
-            emptyLabel,
-            "Your return next to the market's",
-            "What is left after inflation",
-            "All three on one chart");
-    resultArea.setOpaque(false);
-    resultArea.add(buildResults().inScrollPane(), RESULTS_CARD);
-    resultArea.add(emptyPage, EMPTY_CARD);
-    add(resultArea, BorderLayout.CENTER);
+    c.insets = new Insets(4, SplitPage.EDGE, 6, SplitPage.EDGE);
+    messageLabel.setVisible(false);
+    banner.add(messageLabel, c);
+    add(banner, BorderLayout.NORTH);
+    buildReturns();
+    add(
+        new SplitPage(buildMain(), List.of(buildForm(), returns)).inScrollPane(),
+        BorderLayout.CENTER);
 
     compareButton.addActionListener(e -> compare());
     AppStyle.onTextChange(startField, this::markRange);
@@ -217,6 +207,8 @@ public class PerformanceView extends JPanel {
       userLabel.setText("Not signed in");
       emptyLabel.setText(LOGGED_OUT);
     }
+    header.setText(QUESTION, SUBTITLE);
+    returns.setVisible(false);
     resultCards.show(resultArea, EMPTY_CARD);
   }
 
@@ -233,10 +225,10 @@ public class PerformanceView extends JPanel {
 
     String benchmarkName = state.getBenchmarkName();
     portfolioReturnLabel.setText(state.getPortfolioNominalReturn());
-    portfolioRealLabel.setText(state.getPortfolioRealReturn() + " after inflation");
+    portfolioRealLabel.setText(state.getPortfolioRealReturn());
     benchmarkTitleLabel.setText(benchmarkName.toUpperCase());
     benchmarkReturnLabel.setText(state.getBenchmarkNominalReturn());
-    benchmarkRealLabel.setText(state.getBenchmarkRealReturn() + " after inflation");
+    benchmarkRealLabel.setText(state.getBenchmarkRealReturn());
     inflationLabel.setText(state.getInflationRate());
 
     setBadge(
@@ -248,6 +240,10 @@ public class PerformanceView extends JPanel {
     summaryText.setText(AppStyle.withDateLabels(state.getSummary()));
     dateRangeLabel.setText(AppStyle.withDateLabels(state.getDateRange()));
     benchmarkLegend.setText(benchmarkName);
+    header.setText(
+        (state.isBeatingBenchmark() ? "You beat the " : "You trailed the ") + benchmarkName + ".",
+        "Your returns against the " + benchmarkName);
+    returns.setVisible(true);
 
     chart.setData(
         state.getChartDates(),
@@ -285,47 +281,118 @@ public class PerformanceView extends JPanel {
 
   // ---- building the layout ----
 
-  private JPanel buildForm() {
-    final CardPanel card = new CardPanel(new BorderLayout(0, 12));
-    JPanel titleRow = new JPanel(new BorderLayout());
-    titleRow.setOpaque(false);
-    JLabel title = new JLabel("Compare your returns");
-    title.setFont(AppStyle.CARD_TITLE);
-    title.setForeground(AppStyle.TEXT);
-    titleRow.add(title, BorderLayout.WEST);
+  /** The headline, the chart straight on the background, and the verdict under it. */
+  private JPanel buildMain() {
+    dateRangeLabel.setFont(AppStyle.SMALL);
+    dateRangeLabel.setForeground(AppStyle.SOFT);
+    JPanel legend =
+        AppStyle.row(
+            18,
+            List.of(
+                legendItem(new JLabel("You"), ReturnChart.PORTFOLIO_COLOUR, false),
+                legendItem(benchmarkLegend, ReturnChart.BENCHMARK_COLOUR, false),
+                legendItem(new JLabel("Inflation"), ReturnChart.INFLATION_COLOUR, true),
+                dateRangeLabel));
+    legend.setBorder(BorderFactory.createEmptyBorder(0, 12, 4, 0));
 
-    JPanel presets = new JPanel(new FlowLayout(FlowLayout.TRAILING, 6, 0));
+    JPanel badges = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
+    badges.setOpaque(false);
+    badges.add(benchmarkBadge);
+    badges.add(Box.createHorizontalStrut(10));
+    badges.add(inflationBadge);
+    CardPanel verdict = new CardPanel(new BorderLayout(0, 10));
+    verdict.add(badges, BorderLayout.NORTH);
+    verdict.add(summaryText, BorderLayout.CENTER);
+
+    JPanel results = new JPanel(new BorderLayout(0, 8));
+    results.setOpaque(false);
+    results.add(legend, BorderLayout.NORTH);
+    results.add(chart, BorderLayout.CENTER);
+    results.add(verdict, BorderLayout.SOUTH);
+    JPanel introduction =
+        EmptyState.page(
+            NavIcon.PERFORMANCE,
+            "See how your portfolio measures up",
+            emptyLabel,
+            "Your return next to the market's",
+            "What is left after inflation",
+            "All three on one chart");
+    resultArea.add(results, RESULTS_CARD);
+    resultArea.add(introduction, EMPTY_CARD);
+    JPanel main = new JPanel(new BorderLayout());
+    main.setOpaque(false);
+    main.add(header, BorderLayout.NORTH);
+    main.add(resultArea, BorderLayout.CENTER);
+    return main;
+  }
+
+  private JPanel buildForm() {
+    JPanel presets = new JPanel(new GridLayout(1, 5, 6, 0));
     presets.setOpaque(false);
-    presets.add(AppStyle.caption("Range"));
     presets.add(rangeChip("1M", () -> LocalDate.now().minusMonths(1)));
     presets.add(rangeChip("3M", () -> LocalDate.now().minusMonths(3)));
     presets.add(rangeChip("6M", () -> LocalDate.now().minusMonths(6)));
     presets.add(rangeChip("YTD", () -> LocalDate.now().withDayOfYear(1)));
     presets.add(rangeChip("1Y", () -> LocalDate.now().minusYears(1)));
-    titleRow.add(presets, BorderLayout.EAST);
-    card.add(titleRow, BorderLayout.NORTH);
-
-    JPanel fields = new JPanel(new GridBagLayout());
-    fields.setOpaque(false);
-    GridBagConstraints c = new GridBagConstraints();
-    c.anchor = GridBagConstraints.LAST_LINE_START;
-    c.fill = GridBagConstraints.HORIZONTAL;
-    addLabelledField(fields, c, 0, "Benchmark", benchmarkBox, 1.4);
-    addLabelledField(fields, c, 1, "Start date (YYYY-MM-DD)", startField, 1.0);
-    addLabelledField(fields, c, 2, "End date (YYYY-MM-DD)", endField, 1.0);
     benchmarkBox.setToolTipText("Market index to compare your portfolio against");
     startField.setToolTipText("Comparison start date (YYYY-MM-DD)");
     endField.setToolTipText("Comparison end date (YYYY-MM-DD)");
-    c.gridx = 3;
-    c.gridy = 1;
-    c.weightx = 0;
-    c.insets = new Insets(0, 4, 0, 0);
-    fields.add(compareButton, c);
-    card.add(fields, BorderLayout.CENTER);
 
-    messageLabel.setVisible(false);
-    card.add(messageLabel, BorderLayout.SOUTH);
+    JPanel dates = new JPanel(new GridLayout(1, 2, 10, 0));
+    dates.setOpaque(false);
+    dates.add(labelled("Start date", startField));
+    dates.add(labelled("End date", endField));
+    JPanel fields = new JPanel(new GridBagLayout());
+    fields.setOpaque(false);
+    GridBagConstraints c = new GridBagConstraints();
+    c.gridx = 0;
+    c.weightx = 1;
+    c.fill = GridBagConstraints.HORIZONTAL;
+    c.insets = new Insets(0, 0, 12, 0);
+    fields.add(labelled("Benchmark", benchmarkBox), c);
+    fields.add(presets, c);
+    fields.add(dates, c);
+    c.insets = new Insets(2, 0, 0, 0);
+    fields.add(compareButton, c);
+    CardPanel card = new CardPanel(new BorderLayout(0, 12));
+    card.add(AppStyle.cardTitle("Compare your returns"), BorderLayout.NORTH);
+    card.add(fields, BorderLayout.CENTER);
     return card;
+  }
+
+  private static JPanel labelled(String text, JComponent field) {
+    JLabel label = AppStyle.caption(text);
+    label.setLabelFor(field);
+    AppStyle.styleField(field);
+    JPanel block = new JPanel(new BorderLayout(0, 5));
+    block.setOpaque(false);
+    block.add(label, BorderLayout.NORTH);
+    block.add(field, BorderLayout.CENTER);
+    return block;
+  }
+
+  private void buildReturns() {
+    CompareTable table = new CompareTable(new JLabel("Return"), new JLabel("After inflation"));
+    table.addRow(
+        new JLabel("You"),
+        new JLabel("Your portfolio"),
+        "How much your portfolio returned over these dates",
+        portfolioReturnLabel,
+        portfolioRealLabel);
+    table.addRow(
+        benchmarkTitleLabel,
+        new JLabel("The market index you chose"),
+        "How much the index returned over the same dates",
+        benchmarkReturnLabel,
+        benchmarkRealLabel);
+    table.addRow(
+        new JLabel("Inflation"),
+        new JLabel("Consumer Price Index"),
+        "How much prices rose over the same dates",
+        inflationLabel,
+        new JLabel("-"));
+    returns.add(AppStyle.cardTitle("Side by side"), BorderLayout.NORTH);
+    returns.add(table, BorderLayout.CENTER);
   }
 
   private JButton rangeChip(String label, Supplier<LocalDate> start) {
@@ -349,118 +416,13 @@ public class PerformanceView extends JPanel {
     endField.setText(LocalDate.now().toString());
   }
 
-  private PagePanel buildResults() {
-    // Three stat cards in a row.
-    JPanel stats = new JPanel(new GridLayout(1, 3, 16, 0));
-    stats.setOpaque(false);
-    stats.add(
-        statCard(
-            AppStyle.caption("Your portfolio"),
-            portfolioReturnLabel,
-            portfolioRealLabel,
-            ReturnChart.PORTFOLIO_COLOUR));
-    stats.add(
-        statCard(
-            benchmarkTitleLabel,
-            benchmarkReturnLabel,
-            benchmarkRealLabel,
-            ReturnChart.BENCHMARK_COLOUR));
-    JLabel inflationNote = new JLabel("Consumer Price Index");
-    stats.add(
-        statCard(
-            AppStyle.caption("Inflation (CPI)"),
-            inflationLabel,
-            inflationNote,
-            ReturnChart.INFLATION_COLOUR));
-
-    // Verdict badges and the one-sentence summary.
-    final CardPanel verdict = new CardPanel(new BorderLayout(0, 10));
-    JPanel badges = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
-    badges.setOpaque(false);
-    badges.add(benchmarkBadge);
-    badges.add(Box.createHorizontalStrut(10));
-    badges.add(inflationBadge);
-    verdict.add(badges, BorderLayout.NORTH);
-    summaryText.setFont(AppStyle.BASE);
-    summaryText.setForeground(AppStyle.TEXT);
-    summaryText.setEditable(false);
-    summaryText.setFocusable(false);
-    summaryText.setOpaque(false);
-    summaryText.setLineWrap(true);
-    summaryText.setWrapStyleWord(true);
-    summaryText.setBorder(null);
-    verdict.add(summaryText, BorderLayout.CENTER);
-
-    JPanel upper = new JPanel(new GridBagLayout());
-    upper.setOpaque(false);
-    GridBagConstraints c = new GridBagConstraints();
-    c.gridx = 0;
-    c.weightx = 1;
-    c.fill = GridBagConstraints.HORIZONTAL;
-    c.insets = new Insets(0, 0, 16, 0);
-    upper.add(stats, c);
-    upper.add(verdict, c);
-
-    // The chart, with a legend that names every line in words.
-    final CardPanel chartCard = new CardPanel(new BorderLayout(0, 10));
-    JPanel chartHeader = new JPanel(new BorderLayout());
-    chartHeader.setOpaque(false);
-    JLabel chartTitle = new JLabel("Cumulative return");
-    chartTitle.setFont(AppStyle.CARD_TITLE);
-    chartTitle.setForeground(AppStyle.TEXT);
-    chartHeader.add(chartTitle, BorderLayout.WEST);
-    dateRangeLabel.setFont(AppStyle.SMALL);
-    dateRangeLabel.setForeground(AppStyle.MUTED);
-    // Text can come out slightly wider than measured on high-resolution screens.
-    dateRangeLabel.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 8));
-    chartHeader.add(dateRangeLabel, BorderLayout.EAST);
-    chartCard.add(chartHeader, BorderLayout.NORTH);
-    chartCard.add(chart, BorderLayout.CENTER);
-    JPanel legend = new JPanel(new FlowLayout(FlowLayout.LEADING, 16, 0));
-    legend.setOpaque(false);
-    legend.add(legendItem(new JLabel("Your portfolio"), ReturnChart.PORTFOLIO_COLOUR, false));
-    legend.add(legendItem(benchmarkLegend, ReturnChart.BENCHMARK_COLOUR, false));
-    legend.add(legendItem(new JLabel("Inflation (dashed)"), ReturnChart.INFLATION_COLOUR, true));
-    chartCard.add(legend, BorderLayout.SOUTH);
-
-    PagePanel results = new PagePanel(new BorderLayout());
-    results.add(upper, BorderLayout.NORTH);
-    results.add(chartCard, BorderLayout.CENTER);
-    return results;
-  }
-
-  private static CardPanel statCard(JLabel caption, JLabel value, JLabel note, Color accent) {
-    caption.setIcon(new LineIcon(accent, false));
-    caption.setIconTextGap(8);
-    return AppStyle.statCard(caption, value, note);
-  }
-
   private static JLabel legendItem(JLabel label, Color colour, boolean dashed) {
     label.setFont(AppStyle.BASE);
     label.setForeground(AppStyle.TEXT);
     label.setIcon(new LineIcon(colour, dashed));
     label.setIconTextGap(8);
+    label.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 4));
     return label;
-  }
-
-  private static void addLabelledField(
-      JPanel panel,
-      GridBagConstraints c,
-      int column,
-      String text,
-      JComponent field,
-      double weight) {
-    JLabel label = AppStyle.caption(text);
-    label.setLabelFor(field);
-    AppStyle.styleField(field);
-    c.gridx = column;
-    c.weightx = weight;
-    c.gridy = 0;
-    c.insets = new Insets(0, 0, 4, 12);
-    panel.add(label, c);
-    c.gridy = 1;
-    c.insets = new Insets(0, 0, 0, 12);
-    panel.add(field, c);
   }
 
   /** Names let tests (and screen readers) find each component. */

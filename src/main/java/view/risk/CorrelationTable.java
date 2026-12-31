@@ -24,12 +24,12 @@ class CorrelationTable extends JTable {
   static final Color OPPOSITE = new Color(0x1C76A8);
 
   /** Moved independently. */
-  static final Color UNRELATED = new Color(0x2A2F39);
+  static final Color UNRELATED = AppStyle.RAISED;
 
   /** Moved together. */
-  static final Color TOGETHER = new Color(0xB4472F);
+  static final Color TOGETHER = AppStyle.ACCENT;
 
-  private static final int ROW_HEIGHT = 40;
+  private static final int ROW_HEIGHT = 30;
 
   CorrelationTable() {
     super(
@@ -75,9 +75,11 @@ class CorrelationTable extends JTable {
       }
       model.addRow(row);
     }
+    // The tickers down the side need a little more room than the numbers.
+    getColumnModel().getColumn(0).setPreferredWidth(80);
   }
 
-  /** Returns the colour of a correlation, from blue at -1 through grey at 0 to red at 1. */
+  /** Returns the colour of a correlation, from blue at -1 through dark at 0 to the accent at 1. */
   static Color colourOf(double correlation) {
     Color end = correlation < 0 ? OPPOSITE : TOGETHER;
     double share = Math.min(1, Math.abs(correlation));
@@ -87,11 +89,18 @@ class CorrelationTable extends JTable {
         mix(UNRELATED.getBlue(), end.getBlue(), share));
   }
 
+  /** Returns black or white, whichever is easier to read on a colour. */
+  private static Color textOn(Color tile) {
+    double brightness =
+        (0.299 * tile.getRed() + 0.587 * tile.getGreen() + 0.114 * tile.getBlue()) / 255;
+    return brightness > 0.45 ? AppStyle.ON_ACCENT : AppStyle.TEXT;
+  }
+
   private static int mix(int from, int to, double share) {
     return (int) Math.round(from + (to - from) * share);
   }
 
-  /** The colour scale, to go under the table. */
+  /** The colour scale, to go beside the heading. */
   static JComponent scale() {
     JComponent bar =
         new JComponent() {
@@ -106,7 +115,7 @@ class CorrelationTable extends JTable {
             g2.dispose();
           }
         };
-    bar.setPreferredSize(new Dimension(160, 10));
+    bar.setPreferredSize(new Dimension(64, 8));
     return bar;
   }
 
@@ -124,11 +133,11 @@ class CorrelationTable extends JTable {
       setToolTipText(null);
       tile = null;
       if (row == 0 || column == 0) {
-        setFont(AppStyle.BASE_BOLD);
+        setFont(AppStyle.SMALL_BOLD.deriveFont(11.5f));
         setForeground(AppStyle.TEXT);
         return this;
       }
-      setFont(AppStyle.BASE);
+      setFont(AppStyle.NUMBER.deriveFont(12f));
       if (row == column) {
         // Everything moves exactly like itself, so this diagonal should not draw attention.
         setText("1.00");
@@ -144,6 +153,7 @@ class CorrelationTable extends JTable {
       } else {
         double correlation = (Double) value;
         tile = colourOf(correlation);
+        setForeground(textOn(tile));
         setText(String.format(Locale.CANADA, "%.2f", correlation).replace("-0.00", "0.00"));
         setToolTipText(pair + " " + describe(correlation));
       }

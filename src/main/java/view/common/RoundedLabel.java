@@ -7,7 +7,7 @@ import javax.swing.JLabel;
 
 /** A label with a rounded, coloured background, used for message banners and small badges. */
 public class RoundedLabel extends JLabel {
-  private static final int ARC = 18;
+  private static final int ARC = 24;
 
   private RoundedLabel(int verticalPadding, int horizontalPadding) {
     super(" ");

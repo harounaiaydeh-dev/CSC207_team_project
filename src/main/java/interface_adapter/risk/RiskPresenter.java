@@ -38,11 +38,11 @@ public class RiskPresenter implements RiskOutputBoundary {
     RiskMetrics benchmark = output.getBenchmark();
     if (benchmark != null) {
       state.setBenchmarkName(name);
-      state.setVolatilityNote(name + ": " + percent(benchmark.getVolatility()));
-      state.setMaxDrawdownNote(name + ": " + percent(benchmark.getMaxDrawdown()));
-      state.setSharpeRatioNote(name + ": " + ratio(benchmark.getSharpeRatio()));
+      state.setVolatilityNote(percent(benchmark.getVolatility()));
+      state.setMaxDrawdownNote(percent(benchmark.getMaxDrawdown()));
+      state.setSharpeRatioNote(ratio(benchmark.getSharpeRatio()));
       state.setBeta(ratio(output.getBeta()));
-      state.setBetaNote(name + ": 1.00");
+      state.setBetaNote("1.00");
       state.setBenchmarkDrawdowns(inPercent(benchmark.getDrawdowns()));
     }
 
@@ -60,6 +60,7 @@ public class RiskPresenter implements RiskOutputBoundary {
     state.setCorrelations(rows);
 
     state.setWarning(String.join("\n", output.getWarnings()));
+    state.setHeadline(headline(portfolio, benchmark));
     state.setSummary(summarize(output));
     state.setBasis(
         String.format(
@@ -89,16 +90,8 @@ public class RiskPresenter implements RiskOutputBoundary {
             + ", not counting money you added or took out.");
 
     if (benchmark != null && benchmark.getVolatility() > 0) {
-      double swing = portfolio.getVolatility() / benchmark.getVolatility();
-      String compared;
-      if (swing > 1.1) {
-        compared = "swung more than ";
-      } else if (swing < 0.9) {
-        compared = "swung less than ";
-      } else {
-        compared = "swung about as much as ";
-      }
-      sentences.add("It " + compared + "the " + output.getBenchmarkName() + ".");
+      sentences.add(
+          "It swung " + compareSwings(portfolio, benchmark) + output.getBenchmarkName() + ".");
     }
 
     if (portfolio.getMaxDrawdown() > NO_DROP) {
@@ -128,6 +121,25 @@ public class RiskPresenter implements RiskOutputBoundary {
 
     closestPair(output.getCorrelations(), sentences);
     return String.join(" ", sentences);
+  }
+
+  /** Says in one short sentence what matters most. */
+  private static String headline(RiskMetrics portfolio, RiskMetrics benchmark) {
+    if (benchmark != null && benchmark.getVolatility() > 0) {
+      return "You swing " + compareSwings(portfolio, benchmark) + "market.";
+    }
+    return portfolio.getMaxDrawdown() > NO_DROP
+        ? "You never fell below an earlier high."
+        : "Your worst drop was " + percent(-portfolio.getMaxDrawdown()) + ".";
+  }
+
+  /** Returns "less than the ", "more than the " or "about as much as the ". */
+  private static String compareSwings(RiskMetrics portfolio, RiskMetrics benchmark) {
+    double swing = portfolio.getVolatility() / benchmark.getVolatility();
+    if (swing > 1.1) {
+      return "more than the ";
+    }
+    return swing < 0.9 ? "less than the " : "about as much as the ";
   }
 
   private static void closestPair(CorrelationMatrix matrix, List<String> sentences) {

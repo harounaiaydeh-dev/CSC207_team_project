@@ -52,6 +52,8 @@ public final class StockLookupView extends JPanel {
   private final LoggedInViewModel session;
   private final Runnable onPurchaseRecorded;
   private final JLabel userLabel = new JLabel(" ");
+  private final PageHeader header =
+      new PageHeader("Look up any stock or fund", "Its latest close and price history", userLabel);
   private final JTextField ticker = new JTextField(12);
   private final TickerSuggestions suggestions = new TickerSuggestions(ticker, this::lookUp);
   private final JButton search = new StyledButton("Look up", true);
@@ -90,8 +92,8 @@ public final class StockLookupView extends JPanel {
     this.transactionController = transactionController;
     this.session = session;
     this.onPurchaseRecorded = onPurchaseRecorded == null ? () -> {} : onPurchaseRecorded;
-    setBackground(AppStyle.PAGE);
-    setBorder(BorderFactory.createEmptyBorder(20, 24, 24, 24));
+    setOpaque(false);
+    setBorder(BorderFactory.createEmptyBorder(6, 16, 16, 16));
     nameComponents();
     add(buildTopPanel(), BorderLayout.NORTH);
     add(buildChartCard(), BorderLayout.CENTER);
@@ -145,10 +147,7 @@ public final class StockLookupView extends JPanel {
   private JPanel buildTopPanel() {
     JPanel top = new JPanel(new BorderLayout(0, 12));
     top.setOpaque(false);
-    top.add(
-        new PageHeader(
-            "Stock Lookup", "Search a ticker to see its latest close and price history", userLabel),
-        BorderLayout.NORTH);
+    top.add(header, BorderLayout.NORTH);
     top.add(buildSearchPanel(), BorderLayout.CENTER);
     return top;
   }
@@ -183,30 +182,32 @@ public final class StockLookupView extends JPanel {
 
   /** The price chart, or an introduction until a ticker has been found. */
   private JPanel buildChartCard() {
-    final CardPanel card = new CardPanel(new BorderLayout(0, 8));
-    security.setFont(AppStyle.CARD_TITLE);
-    security.setForeground(AppStyle.MUTED);
-    quote.setFont(AppStyle.BASE_BOLD.deriveFont(20f));
+    // The chart goes straight on the background, like the one on the dashboard.
+    JPanel result = new JPanel(new BorderLayout(0, 10));
+    result.setOpaque(false);
+    security.setFont(AppStyle.LEAD);
+    security.setForeground(AppStyle.SOFT);
+    quote.setFont(AppStyle.TITLE.deriveFont(38f));
     quote.setForeground(AppStyle.TEXT);
-    JPanel heading = new JPanel(new BorderLayout(0, 4));
+    JPanel heading = new JPanel(new BorderLayout());
     heading.setOpaque(false);
+    heading.setBorder(BorderFactory.createEmptyBorder(4, 12, 0, 0));
     heading.add(security, BorderLayout.NORTH);
     heading.add(quote, BorderLayout.CENTER);
-    card.add(heading, BorderLayout.NORTH);
-    card.add(chart, BorderLayout.CENTER);
+    result.add(heading, BorderLayout.NORTH);
+    result.add(chart, BorderLayout.CENTER);
 
-    CardPanel empty = new CardPanel(new BorderLayout());
-    EmptyState.fill(
-        empty,
-        NavIcon.LOOKUP,
-        "Look up any stock or fund",
-        emptyMessage,
-        "Its latest closing price",
-        "Its price history",
-        "Add it to your portfolio from here");
+    JPanel empty =
+        EmptyState.page(
+            NavIcon.LOOKUP,
+            "What would you like to look up?",
+            emptyMessage,
+            "Its latest closing price",
+            "Its price history",
+            "Add it to your portfolio from here");
     chartArea.setOpaque(false);
     chartArea.add(empty, EMPTY_CARD);
-    chartArea.add(card, CHART_CARD);
+    chartArea.add(result, CHART_CARD);
     return chartArea;
   }
 
@@ -326,6 +327,8 @@ public final class StockLookupView extends JPanel {
     }
     emptyMessage.setText(state.getStatus().isEmpty() ? START : NOT_FOUND);
     chartCards.show(chartArea, state.hasResult() ? CHART_CARD : EMPTY_CARD);
+    // The stock's own heading takes over, which leaves more room for its chart.
+    header.setVisible(!state.hasResult());
     showPortfolioPanel();
     chart.setHistory(state.getCloses(), state.getFirstDate(), state.getLastDate());
     String status = state.getStatus();

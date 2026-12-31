@@ -31,6 +31,7 @@ import use_case.dashboard.ValueHistoryDataAccessInterface;
 import use_case.dashboard.ValueHistoryInteractor;
 import use_case.trade_import.TradeImportInteractor;
 import view.common.AppTheme;
+import view.common.Backdrop;
 import view.dashboard.DashboardView;
 
 /**
@@ -69,7 +70,7 @@ public final class DashboardApp {
 
           JFrame window = new JFrame("Portfolio Dashboard - Demo");
           window.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-          window.setContentPane(view);
+          window.setContentPane(Backdrop.around(view));
           window.pack();
           window.setMinimumSize(new Dimension(880, 640));
           window.setSize(new Dimension(1120, 820));

@@ -11,7 +11,6 @@ import java.awt.Component;
 import java.awt.Dialog;
 import java.awt.Dimension;
 import java.awt.FileDialog;
-import java.awt.Font;
 import java.io.File;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -34,6 +33,7 @@ import javax.swing.table.DefaultTableModel;
 import javax.swing.table.TableCellRenderer;
 import view.common.AppStyle;
 import view.common.AppTheme;
+import view.common.Backdrop;
 import view.common.CardPanel;
 import view.common.RoundedLabel;
 import view.common.SessionTask;
@@ -45,7 +45,7 @@ import view.common.TableStyle;
  * trade in the chosen file and what will happen to it. Nothing is saved until the user presses the
  * import button.
  */
-public class TradeImportPanel extends JPanel {
+public class TradeImportPanel extends Backdrop {
   private static final String[] COLUMNS = {
     "Line", "Date", "Type", "Ticker", "Quantity", "Price", "Status", "Reason"
   };
@@ -114,7 +114,6 @@ public class TradeImportPanel extends JPanel {
     this.onImported = onImported;
     task = new SessionTask(session);
 
-    setBackground(AppStyle.PAGE);
     setBorder(BorderFactory.createEmptyBorder(22, 24, 22, 24));
     setPreferredSize(new Dimension(1060, 640));
     fileLabel.putClientProperty("html.disable", true);
@@ -276,7 +275,7 @@ public class TradeImportPanel extends JPanel {
     title.setFont(AppStyle.TITLE);
     title.setForeground(AppStyle.TEXT);
     fileLabel.setFont(AppStyle.BASE);
-    fileLabel.setForeground(AppStyle.MUTED);
+    fileLabel.setForeground(AppStyle.SOFT);
     messageLabel.setForeground(AppStyle.ERROR_TEXT);
     messageLabel.setBackground(AppStyle.ERROR_BACKGROUND);
     messageLabel.setVisible(false);
@@ -293,8 +292,7 @@ public class TradeImportPanel extends JPanel {
     title.setFont(AppStyle.CARD_TITLE);
     title.setForeground(AppStyle.TEXT);
 
-    JTextArea example = text(EXAMPLE);
-    example.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 13));
+    JTextArea example = AppStyle.paragraph(EXAMPLE, AppStyle.NUMBER);
     example.setLineWrap(false);
     // The example can be selected and copied into a new file.
     example.setFocusable(true);
@@ -308,24 +306,11 @@ public class TradeImportPanel extends JPanel {
     JPanel content = new JPanel(new BorderLayout(0, 16));
     content.setOpaque(false);
     content.add(example, BorderLayout.NORTH);
-    content.add(text(HELP), BorderLayout.CENTER);
+    content.add(AppStyle.paragraph(HELP, AppStyle.BASE), BorderLayout.CENTER);
     final CardPanel card = new CardPanel(new BorderLayout(0, 14));
     card.add(title, BorderLayout.NORTH);
     card.add(content, BorderLayout.CENTER);
     return card;
-  }
-
-  private static JTextArea text(String words) {
-    JTextArea area = new JTextArea(words);
-    area.setFont(AppStyle.BASE);
-    area.setForeground(AppStyle.TEXT);
-    area.setEditable(false);
-    area.setFocusable(false);
-    area.setOpaque(false);
-    area.setLineWrap(true);
-    area.setWrapStyleWord(true);
-    area.setBorder(null);
-    return area;
   }
 
   private JPanel buildTable() {
@@ -346,7 +331,7 @@ public class TradeImportPanel extends JPanel {
 
   private JPanel buildFooter() {
     summaryLabel.setFont(AppStyle.BASE);
-    summaryLabel.setForeground(AppStyle.MUTED);
+    summaryLabel.setForeground(AppStyle.SOFT);
     JPanel footer = new JPanel(new BorderLayout(16, 0));
     footer.setOpaque(false);
     footer.add(summaryLabel, BorderLayout.CENTER);

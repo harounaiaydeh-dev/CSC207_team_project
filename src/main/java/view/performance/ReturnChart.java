@@ -1,12 +1,9 @@
 package view.performance;
 
-import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Dimension;
-import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
-import java.awt.Stroke;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseMotionAdapter;
@@ -16,6 +13,7 @@ import java.util.List;
 import java.util.Locale;
 import javax.swing.JPanel;
 import view.common.AppStyle;
+import view.common.ChartStyle;
 
 /**
  * A line chart of cumulative return (in percent) over time for the portfolio, the benchmark and
@@ -27,10 +25,10 @@ class ReturnChart extends JPanel {
   static final Color BENCHMARK_COLOUR = AppStyle.SERIES_COMPARE;
   static final Color INFLATION_COLOUR = AppStyle.SERIES_CONTEXT;
 
-  private static final int LEFT = 56;
-  private static final int RIGHT = 16;
-  private static final int TOP = 12;
-  private static final int BOTTOM = 30;
+  private static final int LEFT = 70;
+  private static final int RIGHT = 14;
+  private static final int TOP = 16;
+  private static final int BOTTOM = 40;
   private static final int TICKS = 5;
 
   private List<String> dates = new ArrayList<>();
@@ -125,15 +123,13 @@ class ReturnChart extends JPanel {
     super.paintComponent(g);
     Graphics2D g2 = (Graphics2D) g.create();
     AppStyle.smooth(g2);
-    g2.setFont(AppStyle.SMALL);
-    FontMetrics metrics = g2.getFontMetrics();
 
     int plotWidth = getWidth() - LEFT - RIGHT;
     int plotHeight = getHeight() - TOP - BOTTOM;
     if (dates.size() < 2 || plotWidth <= 0 || plotHeight <= 0) {
-      g2.setColor(AppStyle.MUTED);
       String text = "No chart data yet.";
-      g2.drawString(text, (getWidth() - metrics.stringWidth(text)) / 2, getHeight() / 2);
+      int width = ChartStyle.tagWidth(g2, text);
+      ChartStyle.tag(g2, text, (getWidth() - width) / 2.0, getHeight() / 2.0);
       g2.dispose();
       return;
     }
@@ -160,7 +156,8 @@ class ReturnChart extends JPanel {
     for (double value = min; value <= max + step / 2; value += step) {
       int y = toY(value, min, max, plotHeight);
       double displayValue = Math.abs(value) < 1e-9 ? 0.0 : value;
-      g2.setColor(Math.abs(value) < step / 2 ? AppStyle.FIELD_BORDER : AppStyle.CARD_BORDER);
+      boolean zero = Math.abs(value) < step / 2;
+      g2.setColor(zero ? AppStyle.withAlpha(AppStyle.TEXT, 120) : ChartStyle.GRID);
       g2.drawLine(LEFT, y, LEFT + plotWidth, y);
       String label;
       if (step < 0.1) {
@@ -170,8 +167,7 @@ class ReturnChart extends JPanel {
       } else {
         label = String.format(Locale.CANADA, "%.0f%%", displayValue);
       }
-      g2.setColor(AppStyle.MUTED);
-      g2.drawString(label, LEFT - 8 - metrics.stringWidth(label), y + metrics.getAscent() / 2 - 1);
+      ChartStyle.axisLabel(g2, label, LEFT - 8, y);
     }
 
     // Date labels: first and last point (plus middle when there are at least 3 points).
@@ -180,22 +176,15 @@ class ReturnChart extends JPanel {
     for (int index : labelled) {
       String label = AppStyle.withDateLabels(dates.get(index));
       int x = toX(index, plotWidth);
-      int textX =
-          Math.max(
-              LEFT,
-              Math.min(
-                  x - metrics.stringWidth(label) / 2,
-                  LEFT + plotWidth - metrics.stringWidth(label)));
-      g2.drawString(label, textX, TOP + plotHeight + metrics.getAscent() + 8);
+      int width = ChartStyle.tagWidth(g2, label);
+      int textX = Math.max(LEFT, Math.min(x - width / 2, LEFT + plotWidth - width));
+      ChartStyle.tag(g2, label, textX, TOP + plotHeight + 13);
     }
 
-    Stroke solid = new BasicStroke(2.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
-    Stroke dashed =
-        new BasicStroke(
-            2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 10f, new float[] {6f, 5f}, 0f);
-    drawLine(g2, inflation, INFLATION_COLOUR, dashed, min, max, plotWidth, plotHeight);
-    drawLine(g2, benchmark, BENCHMARK_COLOUR, solid, min, max, plotWidth, plotHeight);
-    drawLine(g2, portfolio, PORTFOLIO_COLOUR, solid, min, max, plotWidth, plotHeight);
+    ChartStyle.dashedLine(
+        g2, path(inflation, min, max, plotWidth, plotHeight), INFLATION_COLOUR, 2f);
+    ChartStyle.line(g2, path(benchmark, min, max, plotWidth, plotHeight), BENCHMARK_COLOUR, 3f);
+    ChartStyle.line(g2, path(portfolio, min, max, plotWidth, plotHeight), PORTFOLIO_COLOUR, 4f);
     if (hoveredIndex >= 0 && hoveredIndex < dates.size()) {
       drawHoverCallout(g2, min, max, plotWidth, plotHeight);
     }
@@ -205,43 +194,22 @@ class ReturnChart extends JPanel {
   private void drawHoverCallout(
       Graphics2D g2, double min, double max, int plotWidth, int plotHeight) {
     int x = toX(hoveredIndex, plotWidth);
-    Stroke prev = g2.getStroke();
-    g2.setColor(AppStyle.FIELD_BORDER);
-    g2.setStroke(
-        new BasicStroke(
-            1f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10f, new float[] {4f, 4f}, 0f));
-    g2.drawLine(x, TOP, x, TOP + plotHeight);
-    g2.setStroke(prev);
+    ChartStyle.crosshair(g2, x, TOP, TOP + plotHeight);
 
     drawHoverDot(g2, x, inflation, INFLATION_COLOUR, min, max, plotHeight);
     drawHoverDot(g2, x, benchmark, BENCHMARK_COLOUR, min, max, plotHeight);
     drawHoverDot(g2, x, portfolio, PORTFOLIO_COLOUR, min, max, plotHeight);
 
-    String[] lines = {
-      AppStyle.withDateLabels(dates.get(hoveredIndex)),
-      "Portfolio: " + formatHoverValue(portfolio, hoveredIndex),
-      "Benchmark: " + formatHoverValue(benchmark, hoveredIndex),
-      "Inflation: " + formatHoverValue(inflation, hoveredIndex)
-    };
-    FontMetrics fm = g2.getFontMetrics();
-    int maxW = 0;
-    for (String line : lines) {
-      maxW = Math.max(maxW, fm.stringWidth(line));
-    }
-    int lineH = fm.getHeight();
-    int boxW = maxW + 16;
-    int boxH = lineH * lines.length + 12;
-    int boxX = x + 12 + boxW > LEFT + plotWidth ? x - 12 - boxW : x + 12;
-    int boxY = TOP + 6;
-
-    g2.setColor(AppStyle.RAISED);
-    g2.fillRoundRect(boxX, boxY, boxW, boxH, 14, 14);
-    g2.setColor(AppStyle.FIELD_BORDER);
-    g2.drawRoundRect(boxX, boxY, boxW, boxH, 14, 14);
-    g2.setColor(AppStyle.TEXT);
-    for (int i = 0; i < lines.length; i++) {
-      g2.drawString(lines[i], boxX + 8, boxY + 6 + fm.getAscent() + i * lineH);
-    }
+    ChartStyle.details(
+        g2,
+        this,
+        x,
+        TOP,
+        List.of(
+            AppStyle.withDateLabels(dates.get(hoveredIndex)),
+            "You  " + formatHoverValue(portfolio, hoveredIndex),
+            "Market  " + formatHoverValue(benchmark, hoveredIndex),
+            "Inflation  " + formatHoverValue(inflation, hoveredIndex)));
   }
 
   private void drawHoverDot(
@@ -259,11 +227,7 @@ class ReturnChart extends JPanel {
     if (!Double.isFinite(value)) {
       return;
     }
-    int y = toY(value, min, max, plotHeight);
-    g2.setColor(AppStyle.CARD);
-    g2.fillOval(x - 5, y - 5, 10, 10);
-    g2.setColor(colour);
-    g2.fillOval(x - 3, y - 3, 6, 6);
+    ChartStyle.dot(g2, x, toY(value, min, max, plotHeight), colour);
   }
 
   private static String formatHoverValue(List<Double> series, int index) {
@@ -273,15 +237,7 @@ class ReturnChart extends JPanel {
     return String.format(Locale.CANADA, "%+.2f%%", series.get(index));
   }
 
-  private void drawLine(
-      Graphics2D g2,
-      List<Double> series,
-      Color colour,
-      Stroke stroke,
-      double min,
-      double max,
-      int plotWidth,
-      int plotHeight) {
+  private Path2D path(List<Double> series, double min, double max, int plotWidth, int plotHeight) {
     Path2D path = new Path2D.Double();
     for (int i = 0; i < series.size(); i++) {
       double x = toX(i, plotWidth);
@@ -292,9 +248,7 @@ class ReturnChart extends JPanel {
         path.lineTo(x, y);
       }
     }
-    g2.setColor(colour);
-    g2.setStroke(stroke);
-    g2.draw(path);
+    return path;
   }
 
   private int toX(int index, int plotWidth) {

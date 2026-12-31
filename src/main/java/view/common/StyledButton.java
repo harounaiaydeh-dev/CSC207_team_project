@@ -10,17 +10,17 @@ import javax.swing.JButton;
 
 /**
  * A rounded button that looks the same on every operating system. A primary button is filled with
- * the accent colour; a secondary one is dark with a thin outline.
+ * the accent colour; a secondary one is dark.
  */
 public class StyledButton extends JButton {
-  private static final int ARC = 20;
+  private static final int ARC = 26;
   private boolean primary;
 
   /**
    * Creates a button.
    *
    * @param text the button's label
-   * @param primary true for a filled accent button, false for an outlined one
+   * @param primary true for a filled accent button, false for a dark one
    */
   public StyledButton(String text, boolean primary) {
     super(text);
@@ -32,7 +32,7 @@ public class StyledButton extends JButton {
   }
 
   /**
-   * Switches between the filled and the outlined look, e.g. to mark the selected one of two toggle
+   * Switches between the filled and the dark look, e.g. to mark the selected one of two toggle
    * buttons.
    *
    * @param primary true for the filled look
@@ -61,10 +61,6 @@ public class StyledButton extends JButton {
     AppStyle.smooth(g2);
     g2.setColor(backgroundColour());
     g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, ARC, ARC);
-    if (!primary) {
-      g2.setColor(isEnabled() ? AppStyle.FIELD_BORDER : AppStyle.CARD_BORDER);
-      g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, ARC, ARC);
-    }
     if (isEnabled() && isFocusOwner()) {
       g2.setColor(primary ? AppStyle.TEXT : AppStyle.ACCENT);
       g2.setStroke(new BasicStroke(2f));

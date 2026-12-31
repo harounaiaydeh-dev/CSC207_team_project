@@ -46,7 +46,7 @@ public class ValueHistoryPresenter implements ValueHistoryOutputBoundary {
           new ValueHistoryState.TradeMark(
               dates.indexOf(trade.getDate().toString()),
               "BUY".equals(trade.getType()),
-              letterFor(trade),
+              labelFor(trade),
               describe(trade)));
     }
     state.setTrades(marks);
@@ -71,13 +71,13 @@ public class ValueHistoryPresenter implements ValueHistoryOutputBoundary {
     viewModel.firePropertyChanged();
   }
 
-  /** B and S for buys and sells, D and W for cash deposits and withdrawals. */
-  private static String letterFor(TransactionSummary trade) {
+  /** Returns the few words shown on the chart, e.g. "Bought AAPL" or "Cash in". */
+  private static String labelFor(TransactionSummary trade) {
     boolean buy = "BUY".equals(trade.getType());
     if ("CASH".equals(trade.getTicker())) {
-      return buy ? "D" : "W";
+      return buy ? "Cash in" : "Cash out";
     }
-    return buy ? "B" : "S";
+    return (buy ? "Bought " : "Sold ") + trade.getTicker();
   }
 
   private static String describe(TransactionSummary trade) {

@@ -1,30 +1,28 @@
 package view;
 
-import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Dimension;
-import java.awt.FontMetrics;
-import java.awt.GradientPaint;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
-import java.awt.Stroke;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseMotionAdapter;
 import java.awt.geom.Path2D;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import javax.swing.JPanel;
 import view.common.AppStyle;
+import view.common.ChartStyle;
 
 /** Draws daily closing prices in trading-session order with interactive hover inspection. */
 final class StockPriceChart extends JPanel {
   private static final Color LINE_COLOUR = AppStyle.SERIES_MAIN;
-  private static final int LEFT = 78;
-  private static final int TOP = 34;
-  private static final int RIGHT_PAD = 24;
-  private static final int BOTTOM_PAD = 32;
+  private static final int LEFT = 82;
+  private static final int TOP = 46;
+  private static final int RIGHT_PAD = 14;
+  private static final int BOTTOM_PAD = 40;
 
   private List<Double> closes = List.of();
   private String firstDate = "";
@@ -97,10 +95,9 @@ final class StockPriceChart extends JPanel {
       AppStyle.smooth(chart);
       chart.setFont(AppStyle.SMALL);
       if (closes.isEmpty()) {
-        chart.setColor(AppStyle.MUTED);
         String message = "No price history to display";
-        int left = (getWidth() - chart.getFontMetrics().stringWidth(message)) / 2;
-        chart.drawString(message, left, getHeight() / 2);
+        int left = (getWidth() - ChartStyle.tagWidth(chart, message)) / 2;
+        ChartStyle.tag(chart, message, left, getHeight() / 2.0);
         return;
       }
       double rawLow = Collections.min(closes);
@@ -136,9 +133,6 @@ final class StockPriceChart extends JPanel {
       double high,
       double rawLow,
       double rawHigh) {
-    chart.setColor(AppStyle.MUTED);
-    chart.drawString("Daily close", left, 18);
-
     double start = closes.get(0);
     double end = closes.get(closes.size() - 1);
     String summary;
@@ -150,113 +144,66 @@ final class StockPriceChart extends JPanel {
     } else {
       summary = String.format(Locale.ROOT, "Low: %,.2f  ·  High: %,.2f", rawLow, rawHigh);
     }
-    FontMetrics metrics = chart.getFontMetrics();
-    chart.drawString(summary, right - metrics.stringWidth(summary), 18);
+    ChartStyle.tag(chart, summary, right - ChartStyle.tagWidth(chart, summary), 4);
+    ChartStyle.tag(chart, "Daily close", left, 4);
 
-    chart.drawString(firstDate, left, bottom + 20);
+    ChartStyle.tag(chart, firstDate, left, bottom + 13);
     if (!lastDate.equals(firstDate)) {
-      chart.drawString(lastDate, right - metrics.stringWidth(lastDate), bottom + 20);
+      ChartStyle.tag(chart, lastDate, right - ChartStyle.tagWidth(chart, lastDate), bottom + 13);
     }
     for (int line = 0; line <= 4; line++) {
       int y = top + (bottom - top) * line / 4;
       double value = high - (high - low) * line / 4;
-      chart.setColor(AppStyle.CARD_BORDER);
+      chart.setColor(ChartStyle.GRID);
       chart.drawLine(left, y, right, y);
-      chart.setColor(AppStyle.MUTED);
-      String label = String.format(Locale.ROOT, "%,.2f", value);
-      chart.drawString(label, left - 8 - metrics.stringWidth(label), y + 4);
+      // A short chart only has room for the highest and lowest price.
+      if (line % 4 == 0 || (bottom - top) / 4 > ChartStyle.TAG_HEIGHT) {
+        ChartStyle.axisLabel(chart, String.format(Locale.ROOT, "%,.2f", value), left - 8, y);
+      }
     }
   }
 
-  /** Maps trading sessions and closing prices to a smooth line with a subtle area fill. */
+  /** Maps trading sessions and closing prices to one line. */
   private void drawPrices(
       Graphics2D chart, int left, int top, int right, int bottom, double low, double high) {
     int steps = Math.max(1, closes.size() - 1);
     Path2D linePath = new Path2D.Double();
-    Path2D areaPath = new Path2D.Double();
+    double x = left;
+    double y = bottom;
     for (int index = 0; index < closes.size(); index++) {
-      double x = left + (right - left) * ((double) index / steps);
+      x = left + (right - left) * ((double) index / steps);
       double fraction = (closes.get(index) - low) / (high - low);
-      double y = bottom - fraction * (bottom - top);
+      y = bottom - fraction * (bottom - top);
       if (index == 0) {
         linePath.moveTo(x, y);
-        areaPath.moveTo(x, bottom);
-        areaPath.lineTo(x, y);
       } else {
         linePath.lineTo(x, y);
-        areaPath.lineTo(x, y);
-      }
-      if (index == closes.size() - 1) {
-        areaPath.lineTo(x, bottom);
-        areaPath.closePath();
       }
     }
     if (closes.size() > 1) {
-      chart.setPaint(
-          new GradientPaint(
-              0,
-              top,
-              AppStyle.withAlpha(LINE_COLOUR, 120),
-              0,
-              bottom,
-              AppStyle.withAlpha(AppStyle.GLOW, 10)));
-      chart.fill(areaPath);
-      chart.setColor(LINE_COLOUR);
-      chart.setStroke(new BasicStroke(2.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-      chart.draw(linePath);
-    } else {
-      double fraction = (closes.get(0) - low) / (high - low);
-      int y = bottom - (int) Math.round(fraction * (bottom - top));
-      chart.setColor(LINE_COLOUR);
-      chart.fillOval(left - 3, y - 3, 7, 7);
+      ChartStyle.line(chart, linePath, LINE_COLOUR, 3.5f);
     }
+    ChartStyle.dot(chart, x, y, LINE_COLOUR);
   }
 
-  /** Draws a vertical crosshair, highlighted dot, and price callout for the hovered session. */
+  /** Draws a vertical crosshair, a dot, and the price on the hovered session. */
   private void drawHoverCallout(
       Graphics2D chart, int left, int top, int right, int bottom, double low, double high) {
     int steps = Math.max(1, closes.size() - 1);
-    int x = left + (int) Math.round((right - left) * ((double) hoveredIndex / steps));
+    double x = left + (right - left) * ((double) hoveredIndex / steps);
     double price = closes.get(hoveredIndex);
-    double fraction = (price - low) / (high - low);
-    int y = bottom - (int) Math.round(fraction * (bottom - top));
+    double y = bottom - (price - low) / (high - low) * (bottom - top);
+    ChartStyle.crosshair(chart, x, top, bottom);
+    ChartStyle.dot(chart, x, y, LINE_COLOUR);
 
-    Stroke prev = chart.getStroke();
-    chart.setColor(AppStyle.FIELD_BORDER);
-    chart.setStroke(
-        new BasicStroke(
-            1f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10f, new float[] {4f, 4f}, 0f));
-    chart.drawLine(x, top, x, bottom);
-    chart.setStroke(prev);
-
-    chart.setColor(AppStyle.CARD);
-    chart.fillOval(x - 5, y - 5, 10, 10);
-    chart.setColor(LINE_COLOUR);
-    chart.fillOval(x - 3, y - 3, 6, 6);
-
+    List<String> lines = new ArrayList<>();
+    lines.add(String.format("Day %d of %d", hoveredIndex + 1, closes.size()));
+    lines.add(String.format(Locale.ROOT, "Close  %,.2f", price));
     double start = closes.get(0);
-    String label =
-        start > 0 && closes.size() > 1
-            ? String.format(
-                Locale.ROOT,
-                "Day %d/%d: %,.2f (%+.2f%%)",
-                hoveredIndex + 1,
-                closes.size(),
-                price,
-                (price - start) / start * 100.0)
-            : String.format(Locale.ROOT, "Close: %,.2f", price);
-
-    FontMetrics fm = chart.getFontMetrics();
-    int boxW = fm.stringWidth(label) + 16;
-    int boxH = fm.getHeight() + 10;
-    int boxX = x + 12 + boxW > right ? x - 12 - boxW : x + 12;
-    int boxY = Math.max(top + 2, Math.min(y - boxH / 2, bottom - boxH - 2));
-
-    chart.setColor(AppStyle.RAISED);
-    chart.fillRoundRect(boxX, boxY, boxW, boxH, 14, 14);
-    chart.setColor(AppStyle.FIELD_BORDER);
-    chart.drawRoundRect(boxX, boxY, boxW, boxH, 14, 14);
-    chart.setColor(AppStyle.TEXT);
-    chart.drawString(label, boxX + 8, boxY + fm.getAscent() + 5);
+    if (start > 0 && closes.size() > 1) {
+      double change = (price - start) / start * 100.0;
+      lines.add(String.format(Locale.ROOT, "Since the start  %+.2f%%", change));
+    }
+    ChartStyle.details(chart, this, x, top, lines);
   }
 }

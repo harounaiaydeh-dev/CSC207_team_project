@@ -46,7 +46,7 @@ class StockPriceChartTest {
     for (int y = 0; y < canvas.getHeight(); y++) {
       for (int x = 0; x < canvas.getWidth(); x++) {
         Color pixel = new Color(canvas.getRGB(x, y));
-        if (pixel.getBlue() - pixel.getRed() > 70) {
+        if (Math.min(pixel.getRed(), pixel.getBlue()) > 250) {
           plotted++;
         }
       }
