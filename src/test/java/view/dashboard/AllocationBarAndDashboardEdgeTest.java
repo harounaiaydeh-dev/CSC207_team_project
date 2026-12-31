@@ -53,8 +53,8 @@ class AllocationBarAndDashboardEdgeTest {
           split.put("BOND", 40.0);
           bar.setPercentages(split);
           String desc = bar.getAccessibleContext().getAccessibleDescription();
-          assertTrue(desc.contains("STOCK 60.0%"));
-          assertTrue(desc.contains("BOND 40.0%"));
+          assertTrue(desc.contains("Stocks 60.0%"));
+          assertTrue(desc.contains("Bonds 40.0%"));
           assertEquals(desc, bar.getToolTipText());
           paintToImage(bar);
           return null;

@@ -15,6 +15,7 @@ import view.common.NavIcon;
 import view.common.PageHeader;
 import view.common.SideBar;
 import view.common.StyledButton;
+import view.common.TableStyle;
 
 /**
  * The screen shown while a user is logged in: a side bar with the app's name, links to every
@@ -75,6 +76,8 @@ public class LoggedInView extends JPanel {
     String text = state.isLoggedIn() ? "Logged in as " + state.getUsername() : " ";
     greetingLabel.setFont(AppStyle.fontFor(AppStyle.SMALL, text));
     greetingLabel.setText(text);
+    greetingLabel.setIcon(state.isLoggedIn() ? TableStyle.userIcon(state.getUsername()) : null);
+    greetingLabel.setIconTextGap(10);
     greetingLabel.setToolTipText(state.isLoggedIn() ? text : null);
   }
 

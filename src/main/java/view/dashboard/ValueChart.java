@@ -178,7 +178,7 @@ class ValueChart extends JPanel {
     long span = days[days.length - 1] - days[0];
     long[] labelled = span < 4 ? new long[] {0, span} : new long[] {0, span / 2, span};
     for (long day : labelled) {
-      String label = LocalDate.ofEpochDay(days[0] + day).toString();
+      String label = AppStyle.dateLabel(LocalDate.ofEpochDay(days[0] + day));
       int width = metrics.stringWidth(label);
       double x = LEFT + (double) day / span * plotWidth() - width / 2.0;
       x = Math.max(LEFT, Math.min(x, LEFT + plotWidth() - width));
@@ -287,7 +287,7 @@ class ValueChart extends JPanel {
     drawDot(g2, x, heightOf(value), AppStyle.SERIES_MAIN);
 
     List<String> lines = new ArrayList<>();
-    lines.add(state.getDates().get(hovered));
+    lines.add(AppStyle.withDateLabels(state.getDates().get(hovered)));
     lines.add(String.format(Locale.CANADA, "Value  $%,.2f", value));
     lines.add(String.format(Locale.CANADA, "Paid  $%,.2f", cost));
     for (List<ValueHistoryState.TradeMark> group : pinGroups()) {

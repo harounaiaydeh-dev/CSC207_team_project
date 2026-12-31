@@ -38,6 +38,7 @@ import javax.swing.text.JTextComponent;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import view.account.AccountViewManager;
+import view.common.AppStyle;
 
 /**
  * End-to-end integration test driving all five use cases (Account &amp; Session, Portfolio
@@ -282,7 +283,8 @@ class AppIntegrationTest {
         });
     type(screens, "lookupTicker", "AAPL");
     CountDownLatch quoted =
-        expectText(screens, "lookupQuote", "Latest close: 120.00 (" + end + ")");
+        expectText(
+            screens, "lookupQuote", "Latest close: 120.00 (" + AppStyle.dateLabel(end) + ")");
     click(screens, "lookupSearchButton");
     assertTrue(quoted.await(5, TimeUnit.SECONDS));
     assertTrue(text(screens, "lookupStatus").contains("Authorized fixture (saved closing prices)"));

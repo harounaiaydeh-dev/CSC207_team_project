@@ -64,7 +64,7 @@ public class SegmentedBox extends JComboBox<String> {
   }
 
   /** "BUY" is shown as "Buy"; short labels such as "3M" are left alone. */
-  private static String display(String item) {
+  static String display(String item) {
     boolean word = item.length() > 2 && item.chars().allMatch(Character::isLetter);
     return word
         ? item.substring(0, 1).toUpperCase(Locale.ROOT) + item.substring(1).toLowerCase(Locale.ROOT)

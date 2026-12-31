@@ -16,7 +16,7 @@ import view.common.AppStyle;
  * them, so screen readers get the information too.
  */
 class AllocationBar extends JPanel {
-  private static final int HEIGHT = 44;
+  private static final int HEIGHT = 36;
   private static final int TICK_WIDTH = 4;
   private static final int TICK_PITCH = 7;
   private Map<String, Double> percentages = new LinkedHashMap<>();
@@ -40,7 +40,7 @@ class AllocationBar extends JPanel {
     }
     for (Map.Entry<String, Double> entry : percentages.entrySet()) {
       description
-          .append(entry.getKey())
+          .append(AppStyle.assetClassName(entry.getKey()))
           .append(' ')
           .append(String.format("%.1f%%", entry.getValue()))
           .append(". ");

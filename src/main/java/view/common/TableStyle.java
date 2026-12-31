@@ -6,6 +6,7 @@ import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.util.Locale;
 import javax.swing.BorderFactory;
 import javax.swing.Icon;
 import javax.swing.JLabel;
@@ -111,6 +112,11 @@ public final class TableStyle {
       badge = background;
     }
 
+    /** Shows a constant such as BUY as an ordinary word. */
+    protected final void showAsWord(String constant) {
+      setText(SegmentedBox.display(constant));
+    }
+
     @Override
     protected void paintComponent(Graphics g) {
       if (badge != null) {
@@ -132,6 +138,11 @@ public final class TableStyle {
     }
   }
 
+  /** A tinted circle with the first letter of a user's name. */
+  public static Icon userIcon(String username) {
+    return new TickerIcon(username.toUpperCase(Locale.ROOT), AppStyle.GLOW);
+  }
+
   /** A tinted circle with a ticker's first letter, coloured by asset class. */
   public static Icon tickerIcon(String ticker, String assetClass) {
     return new TickerIcon(ticker, AppStyle.colourFor(assetClass));
@@ -143,7 +154,7 @@ public final class TableStyle {
     private final Color colour;
 
     TickerIcon(String ticker, Color colour) {
-      this.letter = ticker.isEmpty() ? "" : ticker.substring(0, 1);
+      this.letter = ticker.isEmpty() ? "" : ticker.substring(0, ticker.offsetByCodePoints(0, 1));
       this.colour = colour;
     }
 
@@ -154,7 +165,7 @@ public final class TableStyle {
       g2.setColor(AppStyle.withAlpha(colour, 70));
       g2.fillOval(x, y, SIZE, SIZE);
       g2.setColor(AppStyle.TEXT);
-      g2.setFont(AppStyle.SMALL_BOLD);
+      g2.setFont(AppStyle.fontFor(AppStyle.SMALL_BOLD, letter));
       int width = g2.getFontMetrics().stringWidth(letter);
       int ascent = g2.getFontMetrics().getAscent();
       int height = g2.getFontMetrics().getHeight();

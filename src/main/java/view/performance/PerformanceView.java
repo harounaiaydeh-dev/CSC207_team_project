@@ -15,6 +15,9 @@ import java.awt.GridLayout;
 import java.awt.Insets;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.function.Supplier;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.JButton;
@@ -24,11 +27,12 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
-import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import view.common.AppStyle;
 import view.common.CardPanel;
+import view.common.EmptyState;
 import view.common.LineIcon;
+import view.common.NavIcon;
 import view.common.PageHeader;
 import view.common.PagePanel;
 import view.common.RoundedLabel;
@@ -86,7 +90,8 @@ public class PerformanceView extends JPanel {
   private final JLabel benchmarkLegend = new JLabel("Benchmark");
   private final ReturnChart chart = new ReturnChart();
 
-  private final JLabel emptyLabel = new JLabel(NO_RESULTS, SwingConstants.CENTER);
+  private final JLabel emptyLabel = new JLabel(NO_RESULTS);
+  private final Map<JButton, Supplier<LocalDate>> rangeChips = new LinkedHashMap<>();
   private final CardLayout resultCards = new CardLayout();
   private final JPanel resultArea = new JPanel(resultCards);
 
@@ -127,20 +132,22 @@ public class PerformanceView extends JPanel {
     top.add(buildForm(), c);
     add(top, BorderLayout.NORTH);
 
-    emptyLabel.setFont(AppStyle.BASE);
-    emptyLabel.setForeground(AppStyle.MUTED);
-    CardPanel emptyCard = new CardPanel(new BorderLayout());
-    emptyCard.add(emptyLabel, BorderLayout.CENTER);
-    JPanel emptyPage = new JPanel(new BorderLayout());
-    emptyPage.setOpaque(false);
-    emptyPage.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, PagePanel.GUTTER));
-    emptyPage.add(emptyCard, BorderLayout.CENTER);
+    final JPanel emptyPage =
+        EmptyState.page(
+            NavIcon.PERFORMANCE,
+            "See how your portfolio measures up",
+            emptyLabel,
+            "Your return next to the market's",
+            "What is left after inflation",
+            "All three on one chart");
     resultArea.setOpaque(false);
     resultArea.add(buildResults().inScrollPane(), RESULTS_CARD);
     resultArea.add(emptyPage, EMPTY_CARD);
     add(resultArea, BorderLayout.CENTER);
 
     compareButton.addActionListener(e -> compare());
+    AppStyle.onTextChange(startField, this::markRange);
+    AppStyle.onTextChange(endField, this::markRange);
     startField.addActionListener(e -> compare());
     endField.addActionListener(e -> compare());
     viewModel.addPropertyChangeListener(
@@ -169,12 +176,12 @@ public class PerformanceView extends JPanel {
       showError("Please log in to compare your performance.");
       return;
     }
-    LocalDate start;
-    LocalDate end;
-    try {
-      start = LocalDate.parse(startField.getText().trim());
-      end = LocalDate.parse(endField.getText().trim());
-    } catch (DateTimeParseException e) {
+    final LocalDate start = readDate(startField);
+    final LocalDate end = readDate(endField);
+    if (start == null || end == null) {
+      JTextField wrong = start == null ? startField : endField;
+      AppStyle.setInvalid(wrong, true);
+      wrong.requestFocusInWindow();
       showError("Dates must look like 2026-11-29 (year-month-day).");
       return;
     }
@@ -186,6 +193,15 @@ public class PerformanceView extends JPanel {
           compareButton.setText(busy ? "Comparing..." : "Compare");
         },
         () -> showError("Unable to compare portfolio performance."));
+  }
+
+  /** Returns the date typed into a field, or null if it is not one. */
+  private static LocalDate readDate(JTextField field) {
+    try {
+      return LocalDate.parse(field.getText().trim());
+    } catch (DateTimeParseException e) {
+      return null;
+    }
   }
 
   /** Clears old results when someone logs in or out. */
@@ -229,8 +245,8 @@ public class PerformanceView extends JPanel {
         "Beat " + benchmarkName,
         "Trailed " + benchmarkName);
     setBadge(inflationBadge, state.isBeatingInflation(), "Beat inflation", "Trailed inflation");
-    summaryText.setText(state.getSummary());
-    dateRangeLabel.setText(state.getDateRange());
+    summaryText.setText(AppStyle.withDateLabels(state.getSummary()));
+    dateRangeLabel.setText(AppStyle.withDateLabels(state.getDateRange()));
     benchmarkLegend.setText(benchmarkName);
 
     chart.setData(
@@ -281,11 +297,11 @@ public class PerformanceView extends JPanel {
     JPanel presets = new JPanel(new FlowLayout(FlowLayout.TRAILING, 6, 0));
     presets.setOpaque(false);
     presets.add(AppStyle.caption("Range"));
-    presets.add(rangeChip("1M", () -> applyRange(LocalDate.now().minusMonths(1))));
-    presets.add(rangeChip("3M", () -> applyRange(LocalDate.now().minusMonths(3))));
-    presets.add(rangeChip("6M", () -> applyRange(LocalDate.now().minusMonths(6))));
-    presets.add(rangeChip("YTD", () -> applyRange(LocalDate.of(LocalDate.now().getYear(), 1, 1))));
-    presets.add(rangeChip("1Y", () -> applyRange(LocalDate.now().minusYears(1))));
+    presets.add(rangeChip("1M", () -> LocalDate.now().minusMonths(1)));
+    presets.add(rangeChip("3M", () -> LocalDate.now().minusMonths(3)));
+    presets.add(rangeChip("6M", () -> LocalDate.now().minusMonths(6)));
+    presets.add(rangeChip("YTD", () -> LocalDate.now().withDayOfYear(1)));
+    presets.add(rangeChip("1Y", () -> LocalDate.now().minusYears(1)));
     titleRow.add(presets, BorderLayout.EAST);
     card.add(titleRow, BorderLayout.NORTH);
 
@@ -312,12 +328,20 @@ public class PerformanceView extends JPanel {
     return card;
   }
 
-  private JButton rangeChip(String label, Runnable action) {
+  private JButton rangeChip(String label, Supplier<LocalDate> start) {
     JButton chip = AppStyle.chipButton(label);
     chip.setName("performancePreset" + label);
     chip.setToolTipText("Set date range to " + label);
-    chip.addActionListener(e -> action.run());
+    chip.addActionListener(e -> applyRange(start.get()));
+    rangeChips.put(chip, start);
     return chip;
+  }
+
+  /** Fills in the range button that matches the two dates, if there is one. */
+  private void markRange() {
+    LocalDate start = readDate(startField);
+    boolean toToday = LocalDate.now().equals(readDate(endField));
+    rangeChips.forEach((chip, first) -> chip.setSelected(toToday && first.get().equals(start)));
   }
 
   private void applyRange(LocalDate start) {

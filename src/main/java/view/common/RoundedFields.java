@@ -31,8 +31,10 @@ final class RoundedFields {
     AppStyle.smooth(g2);
     g2.setColor(field.isEnabled() ? AppStyle.RAISED : AppStyle.DISABLED_BACKGROUND);
     g2.fillRoundRect(0, 0, field.getWidth() - 1, field.getHeight() - 1, ARC, ARC);
-    g2.setColor(focused ? AppStyle.ACCENT : AppStyle.FIELD_BORDER);
-    g2.setStroke(new BasicStroke(focused ? 1.5f : 1f));
+    boolean invalid = AppStyle.isInvalid(field);
+    Color outline = focused ? AppStyle.ACCENT : AppStyle.FIELD_BORDER;
+    g2.setColor(invalid ? AppStyle.ERROR_TEXT : outline);
+    g2.setStroke(new BasicStroke(focused || invalid ? 1.5f : 1f));
     g2.drawRoundRect(0, 0, field.getWidth() - 1, field.getHeight() - 1, ARC, ARC);
     g2.dispose();
   }

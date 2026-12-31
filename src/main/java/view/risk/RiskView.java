@@ -27,13 +27,14 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
-import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.plaf.basic.BasicHTML;
 import javax.swing.text.View;
 import view.common.AppStyle;
 import view.common.CardPanel;
+import view.common.EmptyState;
 import view.common.LineIcon;
+import view.common.NavIcon;
 import view.common.PageHeader;
 import view.common.PagePanel;
 import view.common.RoundedLabel;
@@ -85,7 +86,7 @@ public class RiskView extends JPanel {
   private final JLabel correlationNote = new JLabel(" ");
   private final JPanel correlationScale = buildScale();
 
-  private final JLabel emptyLabel = new JLabel(NO_RESULTS, SwingConstants.CENTER);
+  private final JLabel emptyLabel = new JLabel(NO_RESULTS);
   private final CardLayout resultCards = new CardLayout();
   private final JPanel resultArea = new JPanel(resultCards);
 
@@ -121,14 +122,14 @@ public class RiskView extends JPanel {
     top.add(buildForm(), c);
     add(top, BorderLayout.NORTH);
 
-    emptyLabel.setFont(AppStyle.BASE);
-    emptyLabel.setForeground(AppStyle.MUTED);
-    CardPanel emptyCard = new CardPanel(new BorderLayout());
-    emptyCard.add(emptyLabel, BorderLayout.CENTER);
-    JPanel emptyPage = new JPanel(new BorderLayout());
-    emptyPage.setOpaque(false);
-    emptyPage.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, PagePanel.GUTTER));
-    emptyPage.add(emptyCard, BorderLayout.CENTER);
+    final JPanel emptyPage =
+        EmptyState.page(
+            NavIcon.RISK,
+            "Find out how risky your portfolio is",
+            emptyLabel,
+            "How much it swings",
+            "Its worst drop",
+            "Which holdings move together");
     resultArea.setOpaque(false);
     resultArea.add(buildResults().inScrollPane(), RESULTS_CARD);
     resultArea.add(emptyPage, EMPTY_CARD);
@@ -163,6 +164,8 @@ public class RiskView extends JPanel {
     try {
       riskFreeRate = Double.parseDouble(riskFreeField.getText().replace("%", "").trim());
     } catch (NumberFormatException e) {
+      AppStyle.setInvalid(riskFreeField, true);
+      riskFreeField.requestFocusInWindow();
       showBanner("The risk-free rate must be a number, like 3 or 4.25.", true);
       return;
     }
@@ -218,18 +221,18 @@ public class RiskView extends JPanel {
     if (state.getWarning().isEmpty()) {
       messageLabel.setVisible(false);
     } else {
-      showBanner(state.getWarning(), false);
+      showBanner(AppStyle.withDateLabels(state.getWarning()), false);
     }
     volatilityLabel.setText(state.getVolatility());
     volatilityNote.setText(state.getVolatilityNote());
     drawdownLabel.setText(state.getMaxDrawdown());
-    drawdownNote.setText(state.getMaxDrawdownNote());
+    drawdownNote.setText(AppStyle.withDateLabels(state.getMaxDrawdownNote()));
     sharpeLabel.setText(state.getSharpeRatio());
     sharpeNote.setText(state.getSharpeRatioNote());
     betaLabel.setText(state.getBeta());
     betaNote.setText(state.getBetaNote());
-    summaryText.setText(state.getSummary());
-    basisLabel.setText(state.getBasis());
+    summaryText.setText(AppStyle.withDateLabels(state.getSummary()));
+    basisLabel.setText(AppStyle.withDateLabels(state.getBasis()));
 
     chart.setData(
         state.getDates(),

@@ -7,6 +7,7 @@ import java.awt.Component;
 import java.awt.Container;
 import java.awt.event.ActionEvent;
 import java.awt.event.MouseEvent;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import javax.swing.JButton;
@@ -39,6 +40,21 @@ class NavigationControlsTest {
           tabs.setSelectedIndex(0);
           assertEquals("Current screen", descriptionOf(links.get(0)));
         });
+  }
+
+  @Test
+  void datesReadAsWordsAndOtherTextIsLeftAlone() {
+    assertEquals("5 Jan 2026", AppStyle.dateLabel(LocalDate.of(2026, 1, 5)));
+    assertEquals(
+        "5 Jan 2026 to 31 Dec 2026, 10 days",
+        AppStyle.withDateLabels("2026-01-05 to 2026-12-31, 10 days"));
+    assertEquals("Lot 2026-13-45", AppStyle.withDateLabels("Lot 2026-13-45"));
+  }
+
+  @Test
+  void unknownAssetClassesKeepTheirName() {
+    assertEquals("Commodities", AppStyle.assetClassName("COMMODITY"));
+    assertEquals("CRYPTO", AppStyle.assetClassName("CRYPTO"));
   }
 
   @Test

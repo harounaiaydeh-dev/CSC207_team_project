@@ -30,6 +30,7 @@ import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import view.common.AppStyle;
 
 /**
  * Drives the real dashboard screen, wired by {@link DashboardApp}, the way a user would: typing in
@@ -82,7 +83,7 @@ class DashboardViewTest {
     logIn("ryan");
 
     assertEquals("$720.00", text("dashboardTotal"));
-    assertEquals("BOND 100.0%", allocation());
+    assertEquals("Bonds 100.0%", allocation());
   }
 
   @Test
@@ -92,7 +93,7 @@ class DashboardViewTest {
     addTransaction("aapl", "BUY", "10", "150", "2026-11-20");
 
     assertEquals("$1,900.00", text("dashboardTotal"));
-    assertEquals("STOCK 100.0%", allocation());
+    assertEquals("Stocks 100.0%", allocation());
     assertEquals(
         "AAPL | STOCK | 10 | $150.00 | $190.00 | $1,900.00 | +$400.00 (+26.7%)", holdingRow(0));
     assertEquals("", field("dashboardTicker").getText());
@@ -107,7 +108,7 @@ class DashboardViewTest {
     addTransaction("BND", "BUY", "100", "70", "2026-11-20"); // 100 * 72 = 7200
 
     assertEquals("$9,100.00", text("dashboardTotal"));
-    assertEquals("STOCK 20.9%   BOND 79.1%", allocation());
+    assertEquals("Stocks 20.9%   Bonds 79.1%", allocation());
     assertEquals("2 holdings", text("dashboardHoldingsCount"));
     assertEquals(2, rowCount());
   }
@@ -191,7 +192,7 @@ class DashboardViewTest {
     addTransaction("CASH", "DEPOSIT", "100", "1.00", "2026-11-21");
 
     assertEquals("$2,000.00", text("dashboardTotal"));
-    assertEquals("STOCK 95.0%   CASH 5.0%", allocation());
+    assertEquals("Stocks 95.0%   Cash 5.0%", allocation());
     assertTrue(
         holdingRow(1).startsWith("CASH | CASH | 100 | $1.00 | $1.00 | $100.00"), holdingRow(1));
     // The form goes back to normal trades afterwards.
@@ -217,7 +218,7 @@ class DashboardViewTest {
     chooseAssetType("Commodity");
     addTransaction("GLD", "BUY", "2", "230", "2026-11-20"); // 2 * 240 = 480
 
-    assertEquals("COMMODITY 100.0%", allocation());
+    assertEquals("Commodities 100.0%", allocation());
     assertTrue(holdingRow(0).startsWith("GLD | COMMODITY | 2"), holdingRow(0));
   }
 
@@ -229,6 +230,38 @@ class DashboardViewTest {
   }
 
   // ---- helpers ----
+
+  @Test
+  void theFieldWithTheMistakeIsMarkedUntilItIsEdited() {
+    logIn("alice");
+
+    addTransaction("AAPL", "BUY", "ten", "150", "2026-01-15");
+    assertTrue(onEdt(() -> AppStyle.isInvalid(field("dashboardQuantity"))));
+    assertFalse(onEdt(() -> AppStyle.isInvalid(field("dashboardPrice"))));
+
+    onEdt(
+        () -> {
+          field("dashboardQuantity").setText("10");
+          return null;
+        });
+    assertFalse(onEdt(() -> AppStyle.isInvalid(field("dashboardQuantity"))));
+  }
+
+  @Test
+  void theHintDescribesTheTableOnScreen() {
+    logIn("newcomer");
+    assertEquals(" ", text("dashboardTableHint"));
+
+    addTransaction("AAPL", "BUY", "10", "150", "2026-01-15");
+    assertTrue(text("dashboardTableHint").startsWith("Double-click"));
+
+    onEdt(
+        () -> {
+          ((AbstractButton) find("dashboardHistoryTab")).doClick();
+          return null;
+        });
+    assertTrue(text("dashboardTableHint").startsWith("Select a trade"));
+  }
 
   private void logIn(String username) {
     onEdt(

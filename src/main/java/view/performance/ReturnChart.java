@@ -178,7 +178,7 @@ class ReturnChart extends JPanel {
     int[] labelled =
         dates.size() == 2 ? new int[] {0, 1} : new int[] {0, dates.size() / 2, dates.size() - 1};
     for (int index : labelled) {
-      String label = dates.get(index);
+      String label = AppStyle.withDateLabels(dates.get(index));
       int x = toX(index, plotWidth);
       int textX =
           Math.max(
@@ -218,7 +218,7 @@ class ReturnChart extends JPanel {
     drawHoverDot(g2, x, portfolio, PORTFOLIO_COLOUR, min, max, plotHeight);
 
     String[] lines = {
-      dates.get(hoveredIndex),
+      AppStyle.withDateLabels(dates.get(hoveredIndex)),
       "Portfolio: " + formatHoverValue(portfolio, hoveredIndex),
       "Benchmark: " + formatHoverValue(benchmark, hoveredIndex),
       "Inflation: " + formatHoverValue(inflation, hoveredIndex)

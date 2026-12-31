@@ -15,6 +15,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import javax.swing.AbstractButton;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JTable;
 import javax.swing.JTextField;
@@ -22,6 +23,7 @@ import javax.swing.SwingUtilities;
 import javax.swing.text.JTextComponent;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import view.common.AppStyle;
 
 /**
  * Drives the real rebalancing screen, wired by {@link RebalanceApp}, the way a user would. Uses the
@@ -98,7 +100,7 @@ class RebalanceViewTest {
 
     // There is no cash holding to trade, so the screen explains why.
     assertTrue(onEdt(() -> find("rebalanceUnheldNote").isVisible()));
-    assertTrue(text("rebalanceUnheldNote").startsWith("You have no CASH holdings yet"));
+    assertTrue(text("rebalanceUnheldNote").startsWith("You have no cash yet"));
   }
 
   @Test
@@ -163,6 +165,56 @@ class RebalanceViewTest {
     assertTrue(onEdt(() -> find("rebalanceEmpty").getParent().isVisible()));
   }
 
+  @Test
+  void countsOnlyTheClassesOutsideTheirRange() {
+    logIn("demo");
+
+    // Cash is 10% off, so with a 12% threshold only stocks and bonds are outside their range.
+    plan("60", "30", "0", "10", "12");
+
+    assertEquals("2", text("rebalanceClassesToAdjust"));
+    assertEquals(3, table("rebalanceClassTradeTable").getRowCount());
+  }
+
+  @Test
+  void thePresetThatMatchesTheTargetsIsMarked() {
+    logIn("demo");
+    assertTrue(selected("rebalancePresetBalanced"));
+
+    setField("rebalanceTargetCASH", "5");
+    assertFalse(selected("rebalancePresetBalanced"));
+
+    onEdt(
+        () -> {
+          ((AbstractButton) find("rebalancePresetGrowth")).doClick();
+          return null;
+        });
+    assertTrue(selected("rebalancePresetGrowth"));
+  }
+
+  @Test
+  void theFieldWithTheMistakeIsMarkedUntilItIsEdited() {
+    logIn("demo");
+
+    plan("60", "lots", "0", "10", "5");
+    assertTrue(onEdt(() -> AppStyle.isInvalid((JComponent) find("rebalanceTargetBOND"))));
+    assertFalse(onEdt(() -> AppStyle.isInvalid((JComponent) find("rebalanceTargetSTOCK"))));
+
+    setField("rebalanceTargetBOND", "30");
+    assertFalse(onEdt(() -> AppStyle.isInvalid((JComponent) find("rebalanceTargetBOND"))));
+  }
+
+  @Test
+  void assetClassesAreShownAsWords() {
+    logIn("demo");
+    plan("60", "30", "0", "10", "5");
+
+    JTable drift = table("rebalanceDriftTable");
+    String shown =
+        onEdt(() -> ((JLabel) drift.prepareRenderer(drift.getCellRenderer(0, 0), 0, 0)).getText());
+    assertEquals("Stocks", shown);
+  }
+
   // ---- helpers ----
 
   private void logIn(String username) {
@@ -196,6 +248,10 @@ class RebalanceViewTest {
           ((JTextField) find(name)).setText(value);
           return null;
         });
+  }
+
+  private boolean selected(String name) {
+    return onEdt(() -> ((AbstractButton) find(name)).isSelected());
   }
 
   private String text(String name) {

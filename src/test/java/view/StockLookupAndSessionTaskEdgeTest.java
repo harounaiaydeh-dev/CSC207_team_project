@@ -122,6 +122,9 @@ class StockLookupAndSessionTaskEdgeTest {
                 StockLookupApp.createView(
                     demo, demo, new InMemoryPortfolioRepository(), session, null));
 
+    // There is nothing to add before the first result, so the purchase card stays away.
+    assertFalse(onEdt(() -> find(view, "lookupPortfolioPanel").isVisible()));
+
     CountDownLatch ready = new CountDownLatch(1);
     onEdt(
         () -> {
@@ -139,6 +142,8 @@ class StockLookupAndSessionTaskEdgeTest {
         });
     assertTrue(ready.await(5, TimeUnit.SECONDS));
 
+    assertTrue(onEdt(() -> find(view, "lookupPortfolioPanel").isVisible()));
+
     // Open purchase form, enter invalid date, verify validation error.
     onEdt(
         () -> {
@@ -152,6 +157,7 @@ class StockLookupAndSessionTaskEdgeTest {
     assertEquals(
         "Enter the trade date in YYYY-MM-DD format.",
         onEdt(() -> ((JLabel) find(view, "lookupPortfolioStatus")).getText()));
+    assertTrue(onEdt(() -> AppStyle.isInvalid((JTextField) find(view, "lookupPurchaseDate"))));
 
     // Click Cancel to close the purchase form and reset portfolio status.
     onEdt(

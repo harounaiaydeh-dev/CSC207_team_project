@@ -1,5 +1,6 @@
 package view.common;
 
+import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Cursor;
@@ -18,7 +19,12 @@ import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
 import java.io.IOException;
 import java.io.InputStream;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.Locale;
+import java.util.regex.Pattern;
 import javax.swing.AbstractButton;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -29,6 +35,8 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 import javax.swing.JTextField;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import javax.swing.plaf.basic.BasicButtonUI;
 
 /**
@@ -81,6 +89,11 @@ public final class AppStyle {
   public static final Font CARD_TITLE = BASE_BOLD.deriveFont(15f);
   public static final Font BIG_NUMBER = BASE_BOLD.deriveFont(28f);
   public static final Font HERO_NUMBER = BASE_BOLD.deriveFont(40f);
+
+  private static final String INVALID = "invalid";
+  private static final DateTimeFormatter DATE_LABEL =
+      DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
+  private static final Pattern ISO_DATE = Pattern.compile("\\b\\d{4}-\\d{2}-\\d{2}\\b");
 
   private AppStyle() {}
 
@@ -211,6 +224,13 @@ public final class AppStyle {
       text.setDisabledTextColor(DISABLED_TEXT);
       text.setSelectionColor(withAlpha(SERIES_MAIN, 150));
       text.setSelectedTextColor(TEXT);
+      onTextChange(
+          text,
+          () -> {
+            if (isInvalid(text)) {
+              setInvalid(text, false);
+            }
+          });
       text.addFocusListener(
           new FocusAdapter() {
             @Override
@@ -229,10 +249,42 @@ public final class AppStyle {
     field.setMinimumSize(new Dimension(40, FIELD_HEIGHT));
   }
 
-  /** Creates a compact pill-shaped button for quick presets and shortcuts. */
+  /** Runs an action every time the text of a field changes. */
+  public static void onTextChange(JTextField field, Runnable action) {
+    field
+        .getDocument()
+        .addDocumentListener(
+            new DocumentListener() {
+              @Override
+              public void insertUpdate(DocumentEvent e) {
+                action.run();
+              }
+
+              @Override
+              public void removeUpdate(DocumentEvent e) {
+                action.run();
+              }
+
+              @Override
+              public void changedUpdate(DocumentEvent e) {
+                action.run();
+              }
+            });
+  }
+
+  /**
+   * Creates a compact pill-shaped button for quick presets and shortcuts. Calling {@code
+   * setSelected(true)} fills it, to show which preset is in use.
+   */
   public static JButton chipButton(String text) {
     JButton button =
         new JButton(text) {
+          @Override
+          public void setSelected(boolean selected) {
+            super.setSelected(selected);
+            setForeground(selected ? PAGE : TEXT);
+          }
+
           @Override
           protected void paintComponent(Graphics g) {
             Graphics2D g2 = (Graphics2D) g.create();
@@ -240,6 +292,8 @@ public final class AppStyle {
             boolean active = getModel().isPressed() || getModel().isRollover();
             if (!isEnabled()) {
               g2.setColor(DISABLED_BACKGROUND);
+            } else if (isSelected()) {
+              g2.setColor(TEXT);
             } else {
               g2.setColor(active ? RAISED_HOVER : RAISED);
             }
@@ -247,6 +301,7 @@ public final class AppStyle {
             g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, arc, arc);
             if (isFocusOwner()) {
               g2.setColor(ACCENT);
+              g2.setStroke(new BasicStroke(isSelected() ? 2.5f : 1.5f));
               g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, arc, arc);
             }
             g2.dispose();
@@ -258,6 +313,59 @@ public final class AppStyle {
     button.setForeground(TEXT);
     button.setBorder(BorderFactory.createEmptyBorder(6, 12, 6, 12));
     return button;
+  }
+
+  /**
+   * Marks a text field as holding a mistake: its outline turns red until its text is edited.
+   *
+   * @param field a field styled with {@link #styleField}
+   * @param invalid true to mark the field, false to clear the mark
+   */
+  public static void setInvalid(JComponent field, boolean invalid) {
+    field.putClientProperty(INVALID, invalid);
+    field.getAccessibleContext().setAccessibleDescription(invalid ? "Needs correcting" : null);
+    field.repaint();
+  }
+
+  /** Returns whether a field is marked as holding a mistake. */
+  public static boolean isInvalid(JComponent field) {
+    return Boolean.TRUE.equals(field.getClientProperty(INVALID));
+  }
+
+  /** Returns a date the way people write it, e.g. "31 Dec 2026". */
+  public static String dateLabel(LocalDate date) {
+    return date.format(DATE_LABEL);
+  }
+
+  /** Rewrites every year-month-day date inside a sentence with {@link #dateLabel}. */
+  public static String withDateLabels(String text) {
+    return ISO_DATE
+        .matcher(text)
+        .replaceAll(
+            match -> {
+              try {
+                return dateLabel(LocalDate.parse(match.group()));
+              } catch (DateTimeParseException e) {
+                // Looks like a date but is not one, so it stays as it was.
+                return match.group();
+              }
+            });
+  }
+
+  /** Returns the everyday name of an asset class, e.g. "Stocks" for "STOCK". */
+  public static String assetClassName(String assetClass) {
+    switch (assetClass) {
+      case "STOCK":
+        return "Stocks";
+      case "BOND":
+        return "Bonds";
+      case "COMMODITY":
+        return "Commodities";
+      case "CASH":
+        return "Cash";
+      default:
+        return assetClass;
+    }
   }
 
   /** Removes a button's built-in look, for buttons that paint their own background. */

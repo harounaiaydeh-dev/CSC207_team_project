@@ -27,6 +27,7 @@ import javax.swing.SwingUtilities;
 import javax.swing.text.JTextComponent;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import view.common.AppStyle;
 
 /**
  * Drives the real performance screen, wired by {@link PerformanceApp}, the way a user would. Uses
@@ -151,6 +152,37 @@ class PerformanceViewTest {
     assertEquals("Log in to compare your portfolio's performance.", text("performanceEmpty"));
   }
 
+  @Test
+  void theRangeThatMatchesTheDatesIsMarked() {
+    logIn("alice");
+    assertTrue(selected("performancePreset3M"));
+
+    onEdt(
+        () -> {
+          ((AbstractButton) find("performancePreset1M")).doClick();
+          return null;
+        });
+    assertTrue(selected("performancePreset1M"));
+    assertFalse(selected("performancePreset3M"));
+
+    onEdt(
+        () -> {
+          ((JTextField) find("performanceStart")).setText("2020-01-01");
+          return null;
+        });
+    assertFalse(selected("performancePreset1M"));
+  }
+
+  @Test
+  void onlyTheMistypedDateIsMarked() {
+    logIn("alice");
+
+    compare(0, "2026-01-01", "tomorrow");
+
+    assertTrue(onEdt(() -> AppStyle.isInvalid((JComponent) find("performanceEnd"))));
+    assertFalse(onEdt(() -> AppStyle.isInvalid((JComponent) find("performanceStart"))));
+  }
+
   // ---- helpers ----
 
   private void logIn(String username) {
@@ -174,6 +206,10 @@ class PerformanceViewTest {
           ((AbstractButton) find("performanceCompareButton")).doClick();
           return null;
         });
+  }
+
+  private boolean selected(String name) {
+    return onEdt(() -> ((AbstractButton) find(name)).isSelected());
   }
 
   private String text(String name) {

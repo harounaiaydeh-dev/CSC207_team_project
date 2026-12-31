@@ -16,6 +16,7 @@ import java.awt.GridBagLayout;
 import java.awt.GridLayout;
 import java.awt.Insets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -31,13 +32,12 @@ import javax.swing.JPanel;
 import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
-import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
-import javax.swing.event.DocumentEvent;
-import javax.swing.event.DocumentListener;
 import javax.swing.table.DefaultTableModel;
 import view.common.AppStyle;
 import view.common.CardPanel;
+import view.common.EmptyState;
+import view.common.NavIcon;
 import view.common.PageHeader;
 import view.common.PagePanel;
 import view.common.RoundedLabel;
@@ -114,7 +114,8 @@ public class RebalanceView extends JPanel {
   private final CardLayout tradeCards = new CardLayout();
   private final JPanel tradeArea = new JPanel(tradeCards);
 
-  private final JLabel emptyLabel = new JLabel(NO_RESULTS, SwingConstants.CENTER);
+  private final JLabel emptyLabel = new JLabel(NO_RESULTS);
+  private final Map<JButton, double[]> presets = new LinkedHashMap<>();
   private final CardLayout resultCards = new CardLayout();
   private final JPanel resultArea = new JPanel(resultCards);
 
@@ -161,14 +162,14 @@ public class RebalanceView extends JPanel {
     top.add(buildForm(), c);
     add(top, BorderLayout.NORTH);
 
-    emptyLabel.setFont(AppStyle.BASE);
-    emptyLabel.setForeground(AppStyle.MUTED);
-    CardPanel emptyCard = new CardPanel(new BorderLayout());
-    emptyCard.add(emptyLabel, BorderLayout.CENTER);
-    JPanel emptyPage = new JPanel(new BorderLayout());
-    emptyPage.setOpaque(false);
-    emptyPage.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, PagePanel.GUTTER));
-    emptyPage.add(emptyCard, BorderLayout.CENTER);
+    final JPanel emptyPage =
+        EmptyState.page(
+            NavIcon.REBALANCE,
+            "Get back to your target mix",
+            emptyLabel,
+            "How far each asset class has drifted",
+            "What to buy and sell",
+            "Nothing is traded for you");
     resultArea.setOpaque(false);
     resultArea.add(buildResults().inScrollPane(), RESULTS_CARD);
     resultArea.add(emptyPage, EMPTY_CARD);
@@ -180,25 +181,8 @@ public class RebalanceView extends JPanel {
           resetForm();
           hideBanner();
         });
-    DocumentListener totalUpdater =
-        new DocumentListener() {
-          @Override
-          public void insertUpdate(DocumentEvent e) {
-            updateTotal();
-          }
-
-          @Override
-          public void removeUpdate(DocumentEvent e) {
-            updateTotal();
-          }
-
-          @Override
-          public void changedUpdate(DocumentEvent e) {
-            updateTotal();
-          }
-        };
     for (JTextField field : targetFields) {
-      field.getDocument().addDocumentListener(totalUpdater);
+      AppStyle.onTextChange(field, this::updateTotal);
       field.addActionListener(e -> plan());
     }
     thresholdField.addActionListener(e -> plan());
@@ -236,6 +220,7 @@ public class RebalanceView extends JPanel {
       }
       Double percent = parse(text);
       if (percent == null) {
+        markInvalid(targetFields[i]);
         showError("The target for " + CLASS_LABELS[i] + " must be a number, like 60 or 12.5.");
         return;
       }
@@ -243,6 +228,7 @@ public class RebalanceView extends JPanel {
     }
     Double threshold = parse(cleanNumber(thresholdField.getText()));
     if (threshold == null) {
+      markInvalid(thresholdField);
       showError("The drift threshold must be a number, like 5.");
       return;
     }
@@ -278,6 +264,7 @@ public class RebalanceView extends JPanel {
 
   /** Shows the running total of the targets, so the user can see when they reach 100%. */
   private void updateTotal() {
+    markPreset();
     double sum = 0;
     boolean hasNegative = false;
     for (JTextField field : targetFields) {
@@ -311,6 +298,16 @@ public class RebalanceView extends JPanel {
     totalLabel.setForeground(complete ? AppStyle.SUCCESS_TEXT : AppStyle.ERROR_TEXT);
   }
 
+  /** Fills in the preset button that matches the targets, if there is one. */
+  private void markPreset() {
+    double[] targets = new double[targetFields.length];
+    for (int i = 0; i < targets.length; i++) {
+      Double value = parse(cleanNumber(targetFields[i].getText()));
+      targets[i] = value == null ? -1 : value;
+    }
+    presets.forEach((chip, values) -> chip.setSelected(Arrays.equals(values, targets)));
+  }
+
   // ---- displaying the state ----
 
   /** Displays the state the presenter put in the ViewModel. */
@@ -324,8 +321,9 @@ public class RebalanceView extends JPanel {
 
     totalValueLabel.setText(state.getTotalValue());
     thresholdLabel.setText("±" + state.getDriftThreshold());
-    int toAdjust = state.getAssetClassTrades().size();
-    classesToAdjustLabel.setText(String.valueOf(toAdjust));
+    // Trades can touch more classes than this, because money moves into the ones within range too.
+    long outside = state.getDriftTable().stream().filter(DriftTableRow::isOutsideThreshold).count();
+    classesToAdjustLabel.setText(String.valueOf(outside));
     classesToAdjustNote.setText("of " + state.getDriftTable().size() + " asset classes");
 
     boolean needed = state.isRebalancingNeeded();
@@ -349,7 +347,7 @@ public class RebalanceView extends JPanel {
     Set<String> classesWithoutHoldings = new LinkedHashSet<>();
     for (TradeTableRow row : state.getAssetClassTrades()) {
       classTradeModel.addRow(new Object[] {row.getSide(), row.getAssetClass(), row.getAmount()});
-      classesWithoutHoldings.add(row.getAssetClass());
+      classesWithoutHoldings.add(shortName(row.getAssetClass()));
     }
     holdingTradeModel.setRowCount(0);
     for (TradeTableRow row : state.getHoldingTrades()) {
@@ -357,13 +355,13 @@ public class RebalanceView extends JPanel {
           new Object[] {
             row.getSide(), row.getTicker(), row.getAssetClass(), row.getShares(), row.getAmount()
           });
-      classesWithoutHoldings.remove(row.getAssetClass());
+      classesWithoutHoldings.remove(shortName(row.getAssetClass()));
     }
     holdingTradeSection.setVisible(!state.getHoldingTrades().isEmpty());
     unheldNote.setText(
         "You have no "
             + String.join(" or ", classesWithoutHoldings)
-            + " holdings yet, so there is no security to split that trade across."
+            + " yet, so there is no security to split that trade across."
             + " On the Dashboard, set Asset type to Cash to deposit money, or to Commodity"
             + " to add a commodity fund such as GLD.");
     unheldNote.setVisible(!classesWithoutHoldings.isEmpty());
@@ -376,6 +374,16 @@ public class RebalanceView extends JPanel {
     resultCards.show(resultArea, RESULTS_CARD);
     revalidate();
     repaint();
+  }
+
+  /** An asset class as it reads inside a sentence, e.g. "bonds". */
+  private static String shortName(String assetClass) {
+    return AppStyle.assetClassName(assetClass).toLowerCase(Locale.ROOT);
+  }
+
+  private static void markInvalid(JTextField field) {
+    AppStyle.setInvalid(field, true);
+    field.requestFocusInWindow();
   }
 
   private void showError(String message) {
@@ -408,9 +416,11 @@ public class RebalanceView extends JPanel {
             bonds,
             commodities,
             cash));
+    double[] values = {stocks, bonds, commodities, cash};
+    presets.put(chip, values);
     chip.addActionListener(
         e -> {
-          applyTargets(new double[] {stocks, bonds, commodities, cash});
+          applyTargets(values);
           hideBanner();
         });
     return chip;
@@ -444,6 +454,7 @@ public class RebalanceView extends JPanel {
                 presetChip("Conservative", 30, 50, 0, 20)));
     titleRow.add(leftHeader, BorderLayout.WEST);
     totalLabel.setFont(AppStyle.SMALL_BOLD);
+    totalLabel.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 8));
     titleRow.add(totalLabel, BorderLayout.EAST);
     card.add(titleRow, BorderLayout.NORTH);
 
@@ -492,7 +503,7 @@ public class RebalanceView extends JPanel {
             new JLabel("Allowed distance from target")));
     stats.add(
         AppStyle.statCard(
-            AppStyle.caption("Classes to adjust"), classesToAdjustLabel, classesToAdjustNote));
+            AppStyle.caption("Outside their range"), classesToAdjustLabel, classesToAdjustNote));
 
     // Verdict badge, the headline message and any stale-price warning.
     final CardPanel verdict = new CardPanel(new BorderLayout(0, 10));
@@ -525,7 +536,9 @@ public class RebalanceView extends JPanel {
     JPanel tradesHeader = new JPanel(new GridLayout(2, 1, 0, 2));
     tradesHeader.setOpaque(false);
     tradesHeader.add(cardTitle("Suggested trades", classTradeTable));
-    JLabel tradesNote = new JLabel("This is a plan only. No trades are placed for you.");
+    JLabel tradesNote =
+        new JLabel(
+            "Brings every asset class back to its target. This is a plan only: nothing is traded.");
     tradesNote.setFont(AppStyle.SMALL);
     tradesNote.setForeground(AppStyle.MUTED);
     tradesHeader.add(tradesNote);
@@ -699,6 +712,7 @@ public class RebalanceView extends JPanel {
       super.getTableCellRendererComponent(table, value, false, false, row, column);
       if ("Asset class".equals(table.getColumnName(column))) {
         setIcon(new SwatchIcon(AppStyle.colourFor(String.valueOf(value))));
+        setText(AppStyle.assetClassName(String.valueOf(value)));
       }
       return this;
     }
@@ -731,6 +745,7 @@ public class RebalanceView extends JPanel {
       super.getTableCellRendererComponent(table, value, selected, focused, row, column);
       if (column == 0) {
         boolean buy = "BUY".equals(value);
+        showAsWord(String.valueOf(value));
         showBadge(
             buy ? AppStyle.SUCCESS_TEXT : AppStyle.ERROR_TEXT,
             buy ? AppStyle.SUCCESS_BACKGROUND : AppStyle.ERROR_BACKGROUND);

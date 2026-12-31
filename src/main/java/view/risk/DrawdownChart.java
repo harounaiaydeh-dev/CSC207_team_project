@@ -150,8 +150,8 @@ class DrawdownChart extends JPanel {
       g2.drawString(label, LEFT - 8 - metrics.stringWidth(label), y + metrics.getAscent() / 2 - 1);
     }
     int labelY = getHeight() - BOTTOM + metrics.getAscent() + 8;
-    String lastDate = dates.get(dates.size() - 1).toString();
-    g2.drawString(dates.get(0).toString(), LEFT, labelY);
+    String lastDate = AppStyle.dateLabel(dates.get(dates.size() - 1));
+    g2.drawString(AppStyle.dateLabel(dates.get(0)), LEFT, labelY);
     g2.drawString(lastDate, right - metrics.stringWidth(lastDate), labelY);
 
     Path2D area = path(portfolio, bottom);
@@ -215,7 +215,7 @@ class DrawdownChart extends JPanel {
     g2.setColor(AppStyle.MUTED);
     g2.drawLine(x, TOP, x, getHeight() - BOTTOM);
     List<String> lines = new ArrayList<>();
-    lines.add(dates.get(hovered).toString());
+    lines.add(AppStyle.dateLabel(dates.get(hovered)));
     lines.add(String.format(Locale.CANADA, "Your portfolio %.1f%%", portfolio.get(hovered)));
     if (!benchmark.isEmpty()) {
       paintDot(g2, x, toY(benchmark.get(hovered), bottom), BENCHMARK_COLOUR);

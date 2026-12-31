@@ -9,6 +9,7 @@ import interface_adapter.stock_lookup.StockLookupController;
 import interface_adapter.stock_lookup.StockLookupState;
 import interface_adapter.stock_lookup.StockLookupViewModel;
 import java.awt.BorderLayout;
+import java.awt.CardLayout;
 import java.awt.FlowLayout;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
@@ -32,12 +33,19 @@ import javax.swing.SwingWorker;
 import view.common.AppStyle;
 import view.common.AppTheme;
 import view.common.CardPanel;
+import view.common.EmptyState;
+import view.common.NavIcon;
 import view.common.PageHeader;
 import view.common.StyledButton;
 
 /** Displays stock lookup results and lets signed-in users record a buy in their portfolio. */
 public final class StockLookupView extends JPanel {
   private static final String[] QUICK_TICKERS = {"AAPL", "MSFT", "NVDA", "SPY", "BND", "GLD"};
+
+  private static final String START = "Type a ticker above, or pick one of the popular ones.";
+  private static final String NOT_FOUND = "Check the message above, then try again.";
+  private static final String CHART_CARD = "chart";
+  private static final String EMPTY_CARD = "empty";
 
   private final StockLookupController lookupController;
   private final AddTransactionController transactionController;
@@ -56,6 +64,10 @@ public final class StockLookupView extends JPanel {
   private final JTextArea holdings = new JTextArea(4, 40);
   private final JScrollPane holdingsScroll = new JScrollPane(holdings);
   private final StockPriceChart chart = new StockPriceChart();
+  private final CardLayout chartCards = new CardLayout();
+  private final JPanel chartArea = new JPanel(chartCards);
+  private final JLabel emptyMessage = new JLabel(START);
+  private final CardPanel portfolioPanel = new CardPanel(new BorderLayout(0, 8));
   private final JPanel purchaseForm = new JPanel(new GridBagLayout());
   private final JTextField quantityField = new JTextField(8);
   private final JTextField priceField = new JTextField(9);
@@ -123,6 +135,7 @@ public final class StockLookupView extends JPanel {
                   holdings.setText("");
                   holdingsScroll.setVisible(false);
                   portfolioStatus.setText(" ");
+                  showPortfolioPanel();
                   updateButtons();
                 }));
     updateUserLabel(session.getState());
@@ -168,6 +181,7 @@ public final class StockLookupView extends JPanel {
     return panel;
   }
 
+  /** The price chart, or an introduction until a ticker has been found. */
   private JPanel buildChartCard() {
     final CardPanel card = new CardPanel(new BorderLayout(0, 8));
     security.setFont(AppStyle.CARD_TITLE);
@@ -180,12 +194,24 @@ public final class StockLookupView extends JPanel {
     heading.add(quote, BorderLayout.CENTER);
     card.add(heading, BorderLayout.NORTH);
     card.add(chart, BorderLayout.CENTER);
-    return card;
+
+    CardPanel empty = new CardPanel(new BorderLayout());
+    EmptyState.fill(
+        empty,
+        NavIcon.LOOKUP,
+        "Look up any stock or fund",
+        emptyMessage,
+        "Its latest closing price",
+        "Its price history",
+        "Add it to your portfolio from here");
+    chartArea.setOpaque(false);
+    chartArea.add(empty, EMPTY_CARD);
+    chartArea.add(card, CHART_CARD);
+    return chartArea;
   }
 
   /** Builds the purchase controls, inline trade form, and holdings summary. */
   private JPanel buildPortfolioPanel() {
-    final CardPanel panel = new CardPanel(new BorderLayout(0, 8));
     portfolioStatus.setFont(AppStyle.BASE);
     portfolioStatus.setForeground(AppStyle.TEXT);
 
@@ -234,9 +260,9 @@ public final class StockLookupView extends JPanel {
     holdings.getAccessibleContext().setAccessibleName("Portfolio holdings");
     AppTheme.styleScroll(holdingsScroll);
     holdingsScroll.setVisible(false);
-    panel.add(purchaseControls, BorderLayout.NORTH);
-    panel.add(holdingsScroll, BorderLayout.CENTER);
-    return panel;
+    portfolioPanel.add(purchaseControls, BorderLayout.NORTH);
+    portfolioPanel.add(holdingsScroll, BorderLayout.CENTER);
+    return portfolioPanel;
   }
 
   private void updateUserLabel(LoggedInState state) {
@@ -257,6 +283,8 @@ public final class StockLookupView extends JPanel {
     portfolioStatus.setName("lookupPortfolioStatus");
     holdings.setName("lookupHoldings");
     chart.setName("lookupChart");
+    portfolioPanel.setName("lookupPortfolioPanel");
+    emptyMessage.setName("lookupEmpty");
     quantityField.setName("lookupPurchaseShares");
     priceField.setName("lookupPurchasePrice");
     dateField.setName("lookupPurchaseDate");
@@ -286,11 +314,19 @@ public final class StockLookupView extends JPanel {
               ? state.getTicker()
               : state.getTicker() + " - " + state.getName();
       security.setText(heading);
-      quote.setText("Latest close: " + state.getQuote() + " (" + state.getTradingDay() + ")");
+      quote.setText(
+          "Latest close: "
+              + state.getQuote()
+              + " ("
+              + AppStyle.withDateLabels(state.getTradingDay())
+              + ")");
     } else {
       security.setText(" ");
       quote.setText(" ");
     }
+    emptyMessage.setText(state.getStatus().isEmpty() ? START : NOT_FOUND);
+    chartCards.show(chartArea, state.hasResult() ? CHART_CARD : EMPTY_CARD);
+    showPortfolioPanel();
     chart.setHistory(state.getCloses(), state.getFirstDate(), state.getLastDate());
     String status = state.getStatus();
     lookupStatus.setForeground(
@@ -300,6 +336,14 @@ public final class StockLookupView extends JPanel {
       lookupStatus.setText(" ");
     }
     updateButtons();
+  }
+
+  /** There is nothing to add before the first result, so the purchase card waits for one. */
+  private void showPortfolioPanel() {
+    portfolioPanel.setVisible(
+        currentResult.hasResult()
+            || holdingsScroll.isVisible()
+            || !portfolioStatus.getText().isBlank());
   }
 
   /** Displays the holdings and feedback published by the dashboard. */
@@ -381,6 +425,7 @@ public final class StockLookupView extends JPanel {
 
   /** Shows the validation message and focuses the field that needs correcting. */
   private void showPurchaseError(JTextField field, String message) {
+    AppStyle.setInvalid(field, true);
     portfolioStatus.setForeground(AppStyle.ERROR_TEXT);
     portfolioStatus.setText(message);
     field.requestFocusInWindow();

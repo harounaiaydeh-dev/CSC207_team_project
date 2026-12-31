@@ -87,6 +87,35 @@ public enum NavIcon {
     };
   }
 
+  /** Returns this icon, enlarged, in a tinted circle of the same colour. */
+  public Icon inCircle(Color colour) {
+    return new SquareIcon(56) {
+      @Override
+      void draw(Graphics2D g) {
+        g.setColor(AppStyle.withAlpha(colour, 45));
+        g.fillOval(0, 0, 56, 56);
+        g.translate(15, 15);
+        g.scale(1.3, 1.3);
+        g.setColor(AppStyle.TEXT);
+        g.setStroke(new BasicStroke(1.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        NavIcon.this.draw(g);
+      }
+    };
+  }
+
+  /** Returns a small tick, for lists. */
+  static Icon check(Color colour) {
+    return new SquareIcon(12) {
+      @Override
+      void draw(Graphics2D g) {
+        g.setColor(colour);
+        g.setStroke(new BasicStroke(1.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g.drawLine(2, 6, 5, 9);
+        g.drawLine(5, 9, 10, 3);
+      }
+    };
+  }
+
   /** Returns the app's logo: three rising bars on a glowing tile. */
   public static Icon logo() {
     return new SquareIcon(34) {

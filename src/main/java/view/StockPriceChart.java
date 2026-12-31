@@ -58,8 +58,8 @@ final class StockPriceChart extends JPanel {
   /** Replaces the plotted data and requests a repaint. */
   void setHistory(List<Double> closes, String firstDate, String lastDate) {
     this.closes = closes;
-    this.firstDate = firstDate;
-    this.lastDate = lastDate;
+    this.firstDate = AppStyle.withDateLabels(firstDate);
+    this.lastDate = AppStyle.withDateLabels(lastDate);
     this.hoveredIndex = -1;
     repaint();
   }
